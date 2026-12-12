@@ -181,6 +181,22 @@ class RealMicrophone(Base):
         mic.remove()
         self.assertEqual(USB, self.pulse.default)
 
+    def test_a_restart_of_the_sound_server_while_interpreting_still_gives_it_back(self):
+        for unreachable in (False, True):
+            with self.subTest(unreachable=unreachable):
+                self.pulse = Pulse(USB)
+                mic = room.VirtualMic()
+                self.assertTrue(mic.create())
+                if unreachable:
+                    self.pulse.ok = False
+                    mic.remove()
+                    self.pulse.ok = True
+                self.pulse.restart()
+                mic.remove()
+                self.assertEqual(USB, self.pulse.default)
+                self.assertTrue(mic.create())
+                self.assertEqual(USB, mic.real_mic)
+
     def test_a_failed_start_forgets_it(self):
         self.pulse.broken = True
         mic = room.VirtualMic()
@@ -202,7 +218,7 @@ class RealMicrophone(Base):
         self.assertTrue(room.VirtualMic().create())
         self.pulse.set_default_source(BUILT_IN)
         mic = room.VirtualMic()
-        mic.leftovers()
+        mic.remove()
         self.assertEqual(BUILT_IN, self.pulse.default)
         self.assertTrue(mic.create())
         self.assertEqual(BUILT_IN, mic.real_mic)
@@ -210,7 +226,7 @@ class RealMicrophone(Base):
     def test_a_launch_with_interpreting_off_after_a_crash_and_a_restart_gives_it_back(self):
         self.assertTrue(room.VirtualMic().create())
         self.pulse.restart()
-        room.VirtualMic().leftovers()
+        room.VirtualMic().remove()
         self.assertEqual(USB, self.pulse.default)
         self.assertIsNone(room.VirtualMic().real_mic)
 
@@ -264,14 +280,14 @@ class RealOutput(Base):
         room.EchoCanceller().remove()
         self.assertEqual(USB_OUT, self.pulse.server()["sink"])
 
-    def test_a_restart_while_it_is_on_gives_nothing_back_as_for_the_microphone(self):
-        echo = room.EchoCanceller()
+    def test_a_restart_while_it_is_on_still_gives_it_back(self):
+        echo = self.talk()
         echo.create(USB)
         self.pulse.restart()
         echo.remove()
-        self.assertEqual(SPEAKERS, self.pulse.server()["sink"])
-        room.EchoCanceller().remove()
-        self.assertEqual(SPEAKERS, self.pulse.server()["sink"])
+        self.assertEqual(USB_OUT, self.pulse.server()["sink"])
+        self.assertEqual(room.TALK_MIC, echo.create(USB))
+        self.assertEqual([USB_OUT], self.master())
 
     def test_a_failed_start_forgets_it(self):
         self.pulse.broken = True

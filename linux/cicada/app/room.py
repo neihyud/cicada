@@ -160,23 +160,6 @@ class VirtualMic:
             self.real_mic = None
             self._save()
 
-    def leftovers(self) -> None:
-        try:
-            s = _Session()
-        except OSError:
-            return
-        try:
-            if not s.ok:
-                return
-            if self._ours(s.modules()):
-                Log.d("room: removing 知了 麦克风 left by an earlier run")
-                self._give_back(s)
-            elif self.real_mic:
-                s.set_default_source(self.real_mic)
-            self._forget()
-        finally:
-            s.close()
-
     def _give_back(self, s) -> None:
         if s.server().get("source") == MIC and self.real_mic:
             s.set_default_source(self.real_mic)
@@ -236,10 +219,13 @@ class VirtualMic:
         try:
             if not s.ok:
                 return
-            self._give_back(s)
+            if self._ours(s.modules()):
+                self._give_back(s)
+                Log.d("room: 知了 麦克风 removed")
+            elif self.real_mic:
+                s.set_default_source(self.real_mic)
             self._forget()
             self.on = False
-            Log.d("room: 知了 麦克风 removed")
         finally:
             s.close()
 
@@ -353,7 +339,7 @@ class EchoCanceller:
                     self._give_back(s)
                     if had:
                         Log.d("echo cancel %s: removed" % self.sink)
-                    elif self.real_sink and not self.on:
+                    elif self.real_sink:
                         s.set_default_sink(self.real_sink)
                     self._forget()
                 self.on = False

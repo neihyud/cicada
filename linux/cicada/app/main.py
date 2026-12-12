@@ -214,7 +214,7 @@ class Controller:
                 if self.room.create():
                     self._make_talk_echo()
             else:
-                self.room.leftovers()
+                self.room.remove()
             if speak:
                 GLib.idle_add(lambda: self.toggle_speaking() and False)
         threading.Thread(target=prepare, daemon=True).start()
