@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import shutil
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import aac, speakers, strings
 from .models import Session, now
@@ -67,14 +67,45 @@ class SessionStore:
         for name in os.listdir(root):
             path = os.path.join(root, name, "session.json")
             if not os.path.isfile(path):
+                self._settle(name, self._unsaved(name))
                 continue
             try:
                 with open(path, encoding="utf-8") as f:
                     s = Session.read(f.read())
-                if s is not None:
-                    self._sessions[s.id] = s
+                self._settle(name, s)
             except (OSError, ValueError) as e:
                 Log.d("store: skipped %s: %s" % (name, type(e).__name__))
+        self.flush()
+
+    def _bare(self, name: str) -> bool:
+        try:
+            return set(os.listdir(self._folder(name))) <= {"session.json", os.path.basename(aac.partial(self.audio_path(name)))}
+        except OSError:
+            return False
+
+    def _unsaved(self, name: str) -> Session | None:
+        try:
+            at = datetime.strptime(name, "%Y%m%d-%H%M%S").astimezone(timezone.utc)
+        except ValueError:
+            return None
+        return Session(id=name, title=default_title(at), startedAt=at) if self._bare(name) else None
+
+    def _settle(self, name: str, s: Session | None) -> None:
+        if s is None:
+            return
+        if s.endedAt is None and not s.lines and self._bare(name):
+            path = self.audio_path(name)
+            try:
+                with open(aac.partial(path), "rb") as f:
+                    heard = aac.seconds(f.read())
+            except OSError:
+                heard = 0.0
+            if heard < 3:
+                shutil.rmtree(self._folder(name), ignore_errors=True)
+                return
+            s.endedAt, s.hasAudio, s.sourcePath = s.startedAt + timedelta(seconds=heard), True, path
+            self._dirty.add(s.id)
+        self._sessions[s.id] = s
 
     def all(self) -> list:
         with self._gate:

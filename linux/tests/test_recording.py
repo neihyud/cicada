@@ -199,6 +199,71 @@ class NothingWrittenDown(tc.Base):
         self.assertIsNone(store.get(sid))
 
 
+class Crashed(tc.Base):
+    def crash(self, hour, frames=None, room=False):
+        store = SessionStore()
+        s = store.begin(datetime(2026, 1, 1, hour, tzinfo=timezone.utc))
+        if room:
+            store.mark_room(s.id)
+            store._timer.cancel()
+            store.flush()
+        path = store.audio_path(s.id)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if frames is not None:
+            with open(aac.partial(path), "wb") as f:
+                f.write(adts(frames))
+        return s, path
+
+    def test_a_recording_cut_off_by_a_crash_is_in_meetings_after_a_relaunch(self):
+        s, path = self.crash(2, frames=500)
+        store = SessionStore()
+        got = store.get(s.id)
+        self.assertIsNotNone(got, "the recording is all that's left of this meeting")
+        self.assertEqual((s.title, s.startedAt, [], True, path, 32.0),
+                         (got.title, got.startedAt, got.lines, got.hasAudio, got.sourcePath, got.duration))
+        self.assertEqual([s.id], store.unfinished_audio())
+        os.replace(aac.partial(path), path)
+        self.assertIsNotNone(SessionStore().get(s.id), "finished, it is still a meeting")
+
+    def test_a_crash_in_the_first_seconds_leaves_nothing(self):
+        crashed = [self.crash(hour, frames) for hour, frames in ((2, None), (3, 0), (4, 40))]
+        store = SessionStore()
+        for s, path in crashed:
+            self.assertIsNone(store.get(s.id))
+            self.assertFalse(os.path.exists(os.path.dirname(path)))
+
+    def test_a_room_meeting_cut_off_before_its_first_line_is_judged_the_same(self):
+        kept, path = self.crash(2, frames=500, room=True)
+        empty, gone = self.crash(3, room=True)
+        store = SessionStore()
+        got = store.get(kept.id)
+        self.assertEqual(([], True, True, path, 32.0), (got.lines, got.room, got.hasAudio, got.sourcePath, got.duration))
+        self.assertIsNone(store.get(empty.id))
+        self.assertFalse(os.path.exists(os.path.dirname(gone)))
+
+    def test_a_finished_recording_without_its_record_is_left_alone(self):
+        s, path = self.crash(2)
+        with open(path, "wb") as f:
+            f.write(b"m4a")
+        self.assertIsNone(SessionStore().get(s.id))
+        self.assertTrue(os.path.isfile(path))
+
+    def test_a_recording_an_earlier_launch_already_finished_stays_in_meetings(self):
+        store = SessionStore()
+        s = store.begin(datetime(2026, 1, 1, 2, tzinfo=timezone.utc))
+        store.mark_room(s.id)
+        store.set_has_audio(s.id)
+        store._timer.cancel()
+        store.flush()
+        path = store.audio_path(s.id)
+        with open(path, "wb") as f:
+            f.write(b"m4a")
+        got = SessionStore().get(s.id)
+        self.assertIsNotNone(got, "earlier versions listed it with its recording")
+        self.assertEqual(([], True, True), (got.lines, got.room, got.hasAudio))
+        self.assertTrue(os.path.isfile(path))
+
+
 def loud(pcm, a, b):
     return max((abs(v) for v in pcm[int(a * RATE):int(b * RATE)]), default=0)
 
