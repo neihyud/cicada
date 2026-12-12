@@ -285,7 +285,8 @@ class ListenEngine:
                 clock += len(buf)
                 now = time.monotonic()
                 if lane is not self._main and self.gated:
-                    self.echo_gate.room_level(Wav.rms(buf), seconds, now)
+                    if not shut:
+                        self.echo_gate.room_level(Wav.rms(buf), seconds, now)
                     if self.echo_gate.closed(now):
                         shut = True
                         buf = array("h", bytes(len(buf) * 2))

@@ -128,10 +128,10 @@ class Pushed(AudioSource):
 HUM = tone(1.0, amp=0.003 * 2 ** 0.5, syllables=False)
 
 
-def hear(source, lane, seconds):
+def hear(source, lane, seconds, sound=HUM):
     until = lane.heard_seconds + seconds
     for _ in range(seconds):
-        source.on_samples(HUM)
+        source.on_samples(sound)
     end = time.monotonic() + 10
     while lane.heard_seconds < until and time.monotonic() < end:
         time.sleep(0.01)
@@ -383,3 +383,39 @@ class Both(Base):
         e.stop()
         e._pool.shutdown(wait=True)
         self.assertGreater(lane.gate.threshold, Wav.rms(HUM), "the room's hum stays under the gate")
+
+    def test_seconds_muted_while_i_speak_leave_the_echo_gate_alone(self):
+        e = both_engine(SessionStore(), "x")
+        main, room = Pushed(), Pushed()
+        e.start(main, "both")
+        e.start_room(room, gated=True)
+        lane = e._room
+        hear(room, lane, 4)
+        e.set_muted(True)
+        speech, echo = tone(1.0), tone(1.0, amp=0.03)
+        for _ in range(4):
+            hear(main, e._main, 1, speech)
+            hear(room, lane, 1, echo)
+        e.stop()
+        e._pool.shutdown(wait=True)
+        self.assertTrue(e.echo_gate.echo, "the speakers still reach the mic")
+
+    def test_headphones_keep_the_room_open_after_seconds_muted(self):
+        e = both_engine(SessionStore(), "x")
+        main, room = Pushed(), Pushed()
+        e.start(main, "both")
+        e.start_room(room, gated=True)
+        lane = e._room
+        hear(room, lane, 4)
+        speech = tone(1.0)
+        for _ in range(4):
+            hear(main, e._main, 1, speech)
+            hear(room, lane, 1)
+        learned = e.echo_gate.echo
+        e.set_muted(True)
+        time.sleep(EchoGate.quiet_after + 0.05)
+        hear(room, lane, 4)
+        e.stop()
+        e._pool.shutdown(wait=True)
+        self.assertFalse(learned, "headphones: the speakers don't reach the mic")
+        self.assertFalse(e.echo_gate.echo, "seconds muted while I speak leave that alone")
