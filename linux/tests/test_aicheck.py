@@ -250,6 +250,21 @@ class Checks(Base):
         ling.check()
         self.assertEqual(("key", "noCredit", 402), ling.check_result.failure)
 
+    def test_no_credit_inside_a_200(self):
+        ling, _ = self.client(Fake(lambda u, b: Response(200, jsonfmt.write({"error": {"code": 402, "message": "Insufficient credits"}}))),
+                              "openrouter", key="sk-or-v1-x")
+        ling.check()
+        self.assertEqual(("key", "noCredit", 402), ling.check_result.failure)
+
+    def test_a_late_400_inside_a_200_blames_no_model(self):
+        late = {"error": {"code": 400, "message": "Output token limit reached", "metadata": {"error_type": "max_tokens_exceeded"}}}
+        ling, _ = self.client(Fake(lambda u, b: Response(200, jsonfmt.write(late))), "openrouter", key="sk-or-v1-x")
+        for audio in (silence_wav(), None):
+            with self.assertRaises(LingError) as e:
+                ling.chat("c", "i", TRANSLATE, audio=audio)
+            self.assertEqual(LingError.PARSE, e.exception.kind)
+        self.assertIsNone(ling.check_result.failure)
+
     def test_a_management_key_sends_nothing(self):
         fake = service()
         ling, _ = self.client(fake, key="sk-mgmt-000000")

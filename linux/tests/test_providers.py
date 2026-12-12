@@ -176,6 +176,22 @@ class Client(Base):
             ling.chat("c", "i", TRANSLATE)
         self.assertEqual(LingError.HIJACKED, e.exception.kind)
 
+    def test_an_error_inside_a_200_is_that_error(self):
+        cases = [({"error": {"code": 502, "message": "Provider returned error"}}, LingError.HTTP, 502),
+                 ({"error": {"code": "429", "type": "rate_limit", "message": "Rate limit exceeded"}}, LingError.RATE_LIMITED, 0),
+                 ({"error": {"code": 402, "message": "Insufficient credits"}}, LingError.HTTP, 402),
+                 ({"error": {"code": 403, "message": "Flagged", "metadata": {"error_type": "content_policy_violation"}}},
+                  LingError.PARSE, 0),
+                 ({"choices": [{"message": {"content": "partial"}, "finish_reason": "error",
+                                "error": {"code": 502, "message": "Provider disconnected mid-stream"}}]}, LingError.HTTP, 502),
+                 ({"choices": [{"message": {"content": None}, "finish_reason": "stop"}]}, LingError.PARSE, 0)]
+        for body, kind, status in cases:
+            ling, _ = self.client(Fake(lambda u, b, body=body: Response(200, jsonfmt.write(body, pretty=False))), "openrouter")
+            with self.assertRaises(LingError) as e:
+                ling.chat("c", "i", TRANSLATE)
+            self.assertEqual((kind, status), (e.exception.kind, e.exception.status), body)
+            self.assertNotEqual(INVALID, ling.key_state)
+
     def test_check_finds_a_hear_model_that_refuses_audio(self):
         def respond(url, body):
             if url.endswith("models"):

@@ -118,6 +118,14 @@ def retry_after_seconds(value: str | None, now: float | None = None) -> float | 
     return max(0.0, when.timestamp() - (time.time() if now is None else now))
 
 
+def error_status(root: dict) -> int | None:
+    choices = arr(root.get("choices"))
+    error = obj(root.get("error")) or (obj((obj(choices[0]) or {}).get("error")) if choices else None)
+    code = str((error or {}).get("code"))
+    status = int(code) if code.isdecimal() else 0
+    return status if status in (402, 429) or 500 <= status <= 599 else None
+
+
 class Clock:
     @staticmethod
     def now() -> float:
@@ -836,6 +844,10 @@ class LingClient:
         root = jsonfmt.parse_object(res.body)
         if root is None:
             raise LingError(LingError.PARSE)
+        code = error_status(root)
+        if code is not None:
+            Log.d("ling: HTTP 200 carrying error %d" % code)
+            raise LingError(LingError.RATE_LIMITED) if code == 429 else LingError(LingError.HTTP, code)
         return root
 
     def _server(self, base: str | None = None) -> _Gate:
