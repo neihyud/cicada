@@ -180,11 +180,17 @@ class RealMicrophone(Base):
         self.assertEqual(BUILT_IN, mic.real_mic)
 
     def test_a_launch_with_interpreting_off_forgets_it_and_keeps_the_default(self):
-        with open(room._saved_path(), "w") as f:
-            f.write(USB)
+        self.assertTrue(room.VirtualMic().create())
         self.pulse.set_default_source(BUILT_IN)
         mic = room.VirtualMic()
         mic.leftovers()
         self.assertEqual(BUILT_IN, self.pulse.default)
         self.assertTrue(mic.create())
         self.assertEqual(BUILT_IN, mic.real_mic)
+
+    def test_a_launch_with_interpreting_off_after_a_crash_and_a_restart_gives_it_back(self):
+        self.assertTrue(room.VirtualMic().create())
+        self.pulse.restart()
+        room.VirtualMic().leftovers()
+        self.assertEqual(USB, self.pulse.default)
+        self.assertIsNone(room.VirtualMic().real_mic)

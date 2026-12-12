@@ -171,6 +171,8 @@ class VirtualMic:
             if self._ours(s.modules()):
                 Log.d("room: removing 知了 麦克风 left by an earlier run")
                 self._give_back(s)
+            elif self.real_mic:
+                s.set_default_source(self.real_mic)
             self._forget()
         finally:
             s.close()
