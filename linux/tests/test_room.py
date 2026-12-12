@@ -3,10 +3,18 @@ from __future__ import annotations
 import os
 import re
 import threading
+import unittest
+from types import SimpleNamespace
 
 from test_core import Base
 
 from cicada.app import room
+from cicada.core.settings import AppSettings
+
+try:
+    from cicada.app import main
+except (ImportError, ValueError):
+    main = None
 
 USB = "alsa_input.usb-Jabra_Speak_510-00.mono-fallback"
 BUILT_IN = "alsa_input.pci-0000_00_1f.3.analog-stereo"
@@ -326,3 +334,53 @@ class RealOutput(Base):
                 self.pulse.set_default_sink(SPEAKERS)
                 echo().remove()
                 self.assertEqual(SPEAKERS, self.pulse.server()["sink"])
+
+
+@unittest.skipIf(main is None, "needs PyGObject and GTK 3")
+class Interpreting(Base):
+    def setUp(self):
+        super().setUp()
+        self.threads = set(threading.enumerate())
+        self.pulse = Pulse(USB)
+        self.addCleanup(setattr, room, "_Session", room._Session)
+        room._Session = lambda: self.pulse
+        self.started = []
+        app = self.app = main.Controller.__new__(main.Controller)
+        app.settings = AppSettings.load()
+        app.room = room.VirtualMic()
+        app.talk_echo = room.EchoCanceller(room.TALK_SINK, room.TALK_MIC, room.TALK_STATE, agc_off=True)
+        app._talk_echo_lock = threading.Lock()
+        app.echo = room.EchoCanceller()
+        app.ling = SimpleNamespace(has_key=True, usable=True, speaks=True)
+        app.speak = SimpleNamespace(active=False, cancel=lambda: None,
+                                    start=lambda mic, cancelled, _why: self.started.append((mic.device, cancelled)))
+        app.changed = app.show_notes = lambda: None
+        self.assertTrue(app.set_speak_enabled(True))
+
+    def tearDown(self):
+        for t in set(threading.enumerate()) - self.threads:
+            t.join(5)
+        super().tearDown()
+
+    def made_again(self):
+        self.assertEqual(["module-null-sink", "module-remap-source", "module-echo-cancel"],
+                         [name for _i, name, _a in self.pulse.modules()])
+        self.assertEqual({"source": room.MIC, "sink": room.TALK_SINK}, self.pulse.server())
+        self.assertEqual(USB, self.app.room.real_mic)
+
+    def test_the_talk_key_after_a_restart_of_the_sound_server_makes_it_again(self):
+        made = self.pulse.modules()
+        self.app.toggle_speaking()
+        self.assertEqual(made, self.pulse.modules())
+        self.pulse.restart()
+        self.app.toggle_speaking()
+        self.made_again()
+        self.assertEqual([(room.TALK_MIC, True)] * 2, self.started)
+
+    def test_turning_it_on_after_an_off_that_missed_the_sound_server_makes_it_again(self):
+        self.pulse.ok = False
+        self.assertTrue(self.app.set_speak_enabled(False))
+        self.pulse.ok = True
+        self.pulse.restart()
+        self.assertTrue(self.app.set_speak_enabled(True))
+        self.made_again()

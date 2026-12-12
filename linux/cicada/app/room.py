@@ -207,6 +207,18 @@ class VirtualMic:
         finally:
             s.close()
 
+    def ready(self) -> bool:
+        if not self.on:
+            return False
+        try:
+            s = _Session()
+        except OSError:
+            return False
+        try:
+            return s.ok and bool(self._ours(s.modules()))
+        finally:
+            s.close()
+
     def remove(self) -> None:
         with self._lock:
             self._remove()

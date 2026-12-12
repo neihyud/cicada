@@ -797,7 +797,7 @@ class Controller:
         return max(0, int(round(p.deadline - time.time())))
 
     def set_speak_enabled(self, on: bool) -> bool:
-        if on and not self.room.on:
+        if on and not self.room.ready():
             if not self.room.create():
                 return False
             self._make_talk_echo()
@@ -832,7 +832,7 @@ class Controller:
             self.speak.problem = L("这个服务不能出声音")
             self.changed()
             return
-        if not self.settings.speakEnabled or not self.room.on:
+        if not self.settings.speakEnabled or not self.room.ready():
             if not self.set_speak_enabled(True):
                 self.speak.problem = L("没能建好知了麦克风")
                 self.changed()
