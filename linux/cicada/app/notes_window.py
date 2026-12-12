@@ -745,7 +745,7 @@ class NotesWindow(Gtk.Window):
         kind = listen.problem_kind
         self._state_shown = False
         if kind == "source":
-            body = L("音频服务已断开，本次会议记录已保存") if session is not None and session.lines else L("没能开始听")
+            body = L("音频服务已断开，本次会议记录已保存") if session is not None else L("没能开始听")
             self._state_card(box, "audio-volume-muted-symbolic", "warn", listen.problem or L("系统声音中断"), body, L("开始听"),
                              self.app.toggle_listening)
         elif kind == "network" and (line is None or listen.listening):

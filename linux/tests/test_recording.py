@@ -14,6 +14,7 @@ sys.path.insert(0, HERE)
 import test_core as tc  # noqa: E402
 from cicada.core import aac  # noqa: E402
 from cicada.core.audio import RATE, PcmAudioSource  # noqa: E402
+from cicada.core.ling import Response  # noqa: E402
 from cicada.core.listen import ListenEngine, RoomMix  # noqa: E402
 from array import array  # noqa: E402
 from cicada.core.models import TranscriptLine  # noqa: E402
@@ -140,6 +141,62 @@ class Recording(tc.Base):
         engine.start(src, "file")
         self.assertFalse(engine.recording)
         engine.stop()
+
+
+class NothingWrittenDown(tc.Base):
+    def meeting(self, main, room=None, recorded=True):
+        ling = tc.client(tc.Fake(lambda body: Response(401, "{}")))
+        tc.LingClient.spacing = 0.02
+        store = SessionStore()
+        engine = ListenEngine(ling, Translator(ling), store, NotesEngine(ling, store), AppSettings(target="zh-CN"))
+        rec = FakeRecorder()
+
+        def recorder(sid):
+            path = aac.partial(store.audio_path(sid))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(adts(5))
+            return rec
+        engine.recorder = recorder if recorded else (lambda sid: None)
+        sources = [PcmAudioSource(lambda: main, speed=0)] + ([PcmAudioSource(lambda: room, speed=0)] if room is not None else [])
+        done = [threading.Event() for _ in sources]
+        for src, d in zip(sources, done):
+            src.on_ended = lambda why, d=d: d.set()
+        engine.start(sources[0], "file" if room is None else "both")
+        if room is not None:
+            engine.start_room(sources[1], gated=False)
+        for d in done:
+            d.wait(10)
+        time.sleep(0.5)
+        sid = engine.session_id
+        engine.stop()
+        engine._pool.shutdown(wait=True)
+        engine.notes._work.shutdown(wait=True)
+        store.flush()
+        return store, sid, rec
+
+    def test_speech_the_ai_service_could_not_write_down_keeps_its_recording(self):
+        store, sid, rec = self.meeting(tc.concat(tc.tone(4.0), tc.silence(1.0)))
+        s = SessionStore().get(sid)
+        self.assertIsNotNone(s, "the recording is all that's left of this meeting")
+        self.assertEqual(([], True, store.audio_path(sid)), (s.lines, s.hasAudio, s.sourcePath))
+        self.assertTrue(os.path.isfile(aac.partial(store.audio_path(sid))))
+        self.assertTrue(rec.finished.is_set())
+
+    def test_speech_heard_only_in_the_room_counts_too(self):
+        _store, sid, _rec = self.meeting(tc.silence(5.0), room=tc.concat(tc.tone(4.0, amp=0.2), tc.silence(1.0)))
+        s = SessionStore().get(sid)
+        self.assertIsNotNone(s)
+        self.assertEqual(([], True), (s.lines, s.room))
+
+    def test_a_moment_of_sound_is_not_a_meeting(self):
+        store, sid, _rec = self.meeting(tc.concat(tc.tone(1.0), tc.silence(4.0)))
+        self.assertIsNone(store.get(sid))
+        self.assertFalse(os.path.exists(os.path.dirname(store.audio_path(sid))))
+
+    def test_without_a_recording_there_is_nothing_to_keep(self):
+        store, sid, _rec = self.meeting(tc.concat(tc.tone(4.0), tc.silence(1.0)), recorded=False)
+        self.assertIsNone(store.get(sid))
 
 
 def loud(pcm, a, b):

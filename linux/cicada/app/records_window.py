@@ -1207,6 +1207,8 @@ class RecordsWindow(Gtk.Window):
                 col.pack_start(ui.gap(row, 14), False, False, 0)
             elif live:
                 col.pack_start(ui.gap(ui.text(L("会中每 45 秒更新"), 13, "secondary"), 12), False, False, 0)
+            elif not s.lines:
+                col.pack_start(ui.gap(ui.text(L("还没有文字记录"), 13, "secondary"), 12), False, False, 0)
             else:
                 col.pack_start(ui.gap(ui.text(L("这场会议还没有纪要"), 13, "secondary"), 12), False, False, 0)
                 b = ui.button(L("生成纪要"), lambda: self._generate(s.id), "darkbtn")

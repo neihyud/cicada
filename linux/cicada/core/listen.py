@@ -141,6 +141,7 @@ class ListenEngine:
         self.problem = None
         self.problem_kind = None
         self._server_errors = 0
+        self._voiced = 0.0
         self.loudness = None
         self.speakers = None
         self.on_voice = None
@@ -163,6 +164,10 @@ class ListenEngine:
     @property
     def heard_seconds(self) -> float:
         return self._main.heard_seconds
+
+    @property
+    def heard_speech(self) -> bool:
+        return self._voiced >= 3
 
     @property
     def _hint(self):
@@ -243,6 +248,7 @@ class ListenEngine:
             self._line_count = 0
             self.problem = self.problem_kind = None
             self._server_errors = 0
+            self._voiced = 0.0
         self.notes.begin(session.id)
         if self.speakers is not None:
             self.speakers.reset()
@@ -381,7 +387,7 @@ class ListenEngine:
             rec.close()
         if sid is None:
             return
-        self.store.end(sid, ended_at)
+        self.store.end(sid, ended_at, self.heard_speech)
         s = self.store.get(sid)
         if rec is not None and s is not None:
             until = s.duration if ended_at is not None else None
@@ -426,6 +432,7 @@ class ListenEngine:
         with self._gate:
             lane.segments[seg.index] = seg
             lang = lane.hint
+            self._voiced += seg.seconds
         seg.asked = self.settings.resolved_target(lang)
         self._changed()
 

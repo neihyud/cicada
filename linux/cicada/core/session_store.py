@@ -242,7 +242,7 @@ class SessionStore:
                 s.title, s.renamed = default_title(s.startedAt), False
         self._mutate(sid, change)
 
-    def end(self, sid: str, ended_at=None) -> None:
+    def end(self, sid: str, ended_at=None, heard_speech: bool = False) -> None:
         with self._gate:
             s = self._sessions.get(sid)
             if self.live == sid:
@@ -253,6 +253,8 @@ class SessionStore:
             empty = not s.lines
             path = self.audio_path(sid)
             s.hasAudio = os.path.isfile(path) or (os.path.isfile(aac.partial(path)) and os.path.getsize(aac.partial(path)) > 0)
+            if empty and heard_speech and s.hasAudio:
+                s.sourcePath, empty = path, False
         if empty:
             self.delete(sid)
         else:
