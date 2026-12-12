@@ -273,7 +273,8 @@ class ListenEngine:
                 if buf is _END:
                     break
                 seconds = len(buf) / RATE
-                if lane.muted:
+                shut = lane.muted
+                if shut:
                     buf = array("h", bytes(len(buf) * 2))
                 rec = self._recording
                 if rec is not None:
@@ -286,11 +287,13 @@ class ListenEngine:
                 if lane is not self._main and self.gated:
                     self.echo_gate.room_level(Wav.rms(buf), seconds, now)
                     if self.echo_gate.closed(now):
+                        shut = True
                         buf = array("h", bytes(len(buf) * 2))
                 level = Wav.rms(buf)
                 gate = lane.gate
                 if gate is not None:
-                    gate.voiced(level, seconds)
+                    if not shut:
+                        gate.voiced(level, seconds)
                     segmenter.threshold = gate.threshold
                 elif segmenter.threshold != Segmenter.threshold:
                     del segmenter.threshold
