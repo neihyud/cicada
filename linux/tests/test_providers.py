@@ -232,6 +232,23 @@ class Client(Base):
         with self.assertRaises(LingError):
             list(ling.speech("Hi"))
 
+    def test_a_voice_reply_without_audio_is_a_failure(self):
+        error = 'data: {"type":"error","error":{"code":"402"}}'
+        custom = {"aiCustomBase": "https://x.example/v1", "aiVoiceModels": {"custom": "kokoro"}}
+        for provider, res, kw in (("ling", StreamResponse(200, iter([error, ""])), {}),
+                                  ("zenmux", StreamResponse(200, iter(["data: [DONE]"])), {}),
+                                  ("openrouter", StreamResponse(200, iter(()), "audio/pcm", iter(())), {}),
+                                  ("custom", StreamResponse(200, iter(()), "application/json", iter([b'{"audio":""}'])), custom)):
+            ling, _ = self.client(Fake(lambda u, b: reply("ok"), lambda u, b, res=res: res), provider, **kw)
+            with self.assertRaises(LingError) as e:
+                list(ling.speech("Hi"))
+            self.assertEqual(LingError.PARSE, e.exception.kind, provider)
+            self.assertFalse(ling.last_voice[0], provider)
+        with open(Paths.log_override, encoding="utf-8") as f:
+            log = f.read()
+        self.assertIn("ai ling: voice reply had no audio: " + error, log)
+        self.assertNotIn("sk-test", log)
+
     def test_hearing_uses_the_hear_model(self):
         fake = Fake(lambda u, b: reply("LANG: en\nORIGINAL: We ship on Friday.\nTRANSLATION: 我们周五发布。"))
         ling, _ = self.client(fake, aiHearModels={"zenmux": "bytedance/doubao-seed-2.0-mini"})

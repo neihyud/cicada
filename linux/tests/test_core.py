@@ -1311,6 +1311,31 @@ class Speaking(Base):
         self.assertEqual(0, eng.spoken)
         self.assertEqual(b"", player.data)
 
+    def test_an_empty_voice_reply_is_asked_for_once_more(self):
+        eng, fake, player = self._engine("ORIGINAL: 我们周五上线\nTRANSLATION: We launch on Friday")
+        replies = [['data: {"type":"error","error":{"code":"402"}}'], sse(b"\x10\x00" * 100)]
+        fake.speech = lambda b: replies.pop(0)
+        self._say(eng, concat(tone(1.2), silence(1.0)))
+        self.assertEqual((1, 2, b"\x10\x00" * 100), (eng.spoken, len(fake.spoken), player.data))
+        eng, fake, player = self._engine("ORIGINAL: 我们周五上线\nTRANSLATION: We launch on Friday")
+        fake.speech = lambda b: []
+        self._say(eng, concat(tone(1.2), silence(1.0)))
+        self.assertEqual((0, 2, b""), (eng.spoken, len(fake.spoken), player.data))
+        self.assertEqual(strings.L("没有合成出声音：换一个声音再试"), eng.problem)
+
+    def test_a_voice_request_that_fails_is_not_asked_again(self):
+        def answer(a):
+            if isinstance(a, Exception):
+                raise a
+            return StreamResponse(a, iter(()))
+        for a in (401, 402, 429, 500, TimeoutError(), OSError("timed out")):
+            eng, fake, _ = self._engine("")
+            sent = []
+            fake.stream = lambda url, body, headers, t, a=a: sent.append(body) or answer(a)
+            with self.assertRaises(LingError):
+                list(eng.speech("We launch on Friday", "en"))
+            self.assertEqual(1, len(sent), a)
+
 
 def unit(seed, dims=256):
     import random

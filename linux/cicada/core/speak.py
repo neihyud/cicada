@@ -100,6 +100,13 @@ class SpeakEngine:
         voice = voice or self.voice(code)
         language = voicemod.ming_language(code, config)
         if voice != voicemod.CLONE:
+            try:
+                yield from self.ling.speech(text, voice=voice, language=language)
+                return
+            except LingError as e:
+                if e.kind != LingError.PARSE:
+                    raise
+                Log.d("speak: voice failed %s, asking once more" % e)
             yield from self.ling.speech(text, voice=voice, language=language)
             return
         ref = voice_reference.reference()
@@ -261,7 +268,8 @@ class SpeakEngine:
                 out.drain()
         except (LingError, queue.Empty) as e:
             Log.d("speak: voice failed %s" % e)
-            self.problem = strings.L("连不上 Ling，检查网络或代理")
+            self.problem = strings.L("没有合成出声音：换一个声音再试") if getattr(e, "kind", None) == LingError.PARSE \
+                else strings.L("连不上 Ling，检查网络或代理")
         finally:
             if out is not None:
                 out.close()

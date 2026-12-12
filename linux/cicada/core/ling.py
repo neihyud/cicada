@@ -727,8 +727,16 @@ class LingClient:
 
     def speech(self, text: str, voice: str | None = "UK_Charlotte", language: str | None = None, timeout: float = 20.0,
                reference: tuple | None = None):
+        said: list = []
         try:
-            yield from self._speech(text, voice, language, timeout, reference)
+            n = 0
+            for pcm in self._speech(text, voice, language, timeout, reference, said):
+                if pcm:
+                    n += 1
+                    yield pcm
+            if not n:
+                Log.d("ai %s: voice reply had no audio%s" % (self.provider.id, ": " + said[0][:200] if said else ""))
+                raise LingError(LingError.PARSE)
         except GeneratorExit:
             raise
         except Exception:
@@ -736,7 +744,8 @@ class LingClient:
             raise
         self.last_voice = (True, time.time())
 
-    def _speech(self, text: str, voice: str | None, language: str | None, timeout: float, reference: tuple | None = None):
+    def _speech(self, text: str, voice: str | None, language: str | None, timeout: float, reference: tuple | None,
+                said: list):
         k = self.current_key()
         if k is None:
             raise LingError(LingError.NO_KEY)
@@ -779,14 +788,14 @@ class LingClient:
             for line in res.lines:
                 if not line.startswith("data:"):
                     continue
-                o = jsonfmt.parse_object(line[5:].strip())
-                if o is None:
-                    continue
+                o = jsonfmt.parse_object(line[5:].strip()) or {}
                 if o.get("type") == "speech.audio.done":
                     break
                 audio = o.get("audio")
                 if isinstance(audio, str) and audio:
                     yield _b64(audio)
+                elif not said:
+                    said.append(line)
         elif "json" in kind:
             o = jsonfmt.parse_object(b"".join(res.chunks).decode("utf-8", "replace"))
             audio = (o or {}).get("audio")
