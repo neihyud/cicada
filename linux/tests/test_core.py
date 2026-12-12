@@ -315,6 +315,49 @@ class Records(Base):
         store.delete(s.id)
         self.assertIsNone(store.get(s.id))
 
+    def save_during(self, store, change):
+        store._timer.cancel()
+        held, go = threading.Event(), threading.Event()
+        folder = store._folder
+
+        def slow(sid):
+            if threading.current_thread().name == "held save":
+                held.set()
+                go.wait(5)
+            return folder(sid)
+        store._folder = slow
+        save = threading.Thread(target=store.flush, name="held save")
+        save.start()
+        held.wait(5)
+        other = threading.Thread(target=change)
+        other.start()
+        other.join(0.5)
+        go.set()
+        save.join(5)
+        other.join(5)
+        store._timer.cancel()
+
+    def test_a_save_in_flight_does_not_undo_the_end_of_a_meeting(self):
+        store = SessionStore()
+        sid = store.begin(datetime(2026, 1, 1, 2, tzinfo=timezone.utc)).id
+        store.append(sid, TranscriptLine(id="h1-1", src="hi", srcLang="en", dstLang="zh-CN"))
+
+        def end():
+            store.append(sid, TranscriptLine(id="h1-2", src="bye", srcLang="en", dstLang="zh-CN"))
+            store.end(sid)
+        self.save_during(store, end)
+        with open(os.path.join(Paths.sessions(), sid, "session.json"), encoding="utf-8") as f:
+            self.assertEqual(store.get(sid).write(), f.read())
+
+    def test_a_save_in_flight_does_not_bring_back_a_deleted_meeting(self):
+        store = SessionStore()
+        sid = store.begin(datetime(2026, 1, 1, 2, tzinfo=timezone.utc)).id
+        store.append(sid, TranscriptLine(id="h1-1", src="hi", srcLang="en", dstLang="zh-CN"))
+        store.end(sid)
+        store.rename(sid, "我的会")
+        self.save_during(store, lambda: store.delete(sid))
+        self.assertFalse(os.path.exists(os.path.join(Paths.sessions(), sid)))
+
     def test_display_title(self):
         strings.load("zh-Hans", [os.path.join(REPO, "Resources")])
         s = Session(title="会议 1月1日 10:00", startedAt=datetime.now(timezone.utc), notes=MeetingNotes(title="路线评审", summary="x"))

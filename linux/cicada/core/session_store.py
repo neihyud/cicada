@@ -296,20 +296,23 @@ class SessionStore:
             self._timer.start()
 
     def flush(self) -> None:
+        saved = []
         with self._gate:
             writes = [(sid, self._sessions[sid].write()) for sid in self._dirty if sid in self._sessions]
             self._dirty.clear()
-        for sid, text in writes:
-            try:
-                folder = self._folder(sid)
-                os.makedirs(folder, exist_ok=True)
-                tmp = os.path.join(folder, "session.json.tmp")
-                with open(tmp, "w", encoding="utf-8") as f:
-                    f.write(text)
-                os.replace(tmp, os.path.join(folder, "session.json"))
-            except OSError as e:
-                Log.d("store: save failed %s" % type(e).__name__)
-                continue
+            for sid, text in writes:
+                try:
+                    folder = self._folder(sid)
+                    os.makedirs(folder, exist_ok=True)
+                    tmp = os.path.join(folder, "session.json.tmp")
+                    with open(tmp, "w", encoding="utf-8") as f:
+                        f.write(text)
+                    os.replace(tmp, os.path.join(folder, "session.json"))
+                except OSError as e:
+                    Log.d("store: save failed %s" % type(e).__name__)
+                    continue
+                saved.append(sid)
+        for sid in saved:
             for l in list(self._save_listeners):
                 l(sid)
 
