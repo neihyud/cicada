@@ -144,7 +144,8 @@ def command(app, line: str) -> dict:
                 "lines": len(s.lines) if s else 0, "last": {"src": last.src, "dst": last.dst, "lang": last.srcLang} if last else None,
                 "pending": listen.pending, "problem": listen.problem, "problemKind": listen.problem_kind, "heardSeconds": round(listen.heard_seconds, 1),
                 "peak": round(listen.peak, 4), "notes": {"title": n.title, "topics": len(n.topics), "status": app.notes.status, "final": n.final},
-                "key": app.ling.key_state, "ai": _ai(app), "view": app.settings.view, "listenSource": app.settings.listenSource,
+                "key": app.ling.key_state, "ai": _ai(app), "view": app.settings.view, "subtitles": app.settings.subtitles,
+                "listenSource": app.settings.listenSource,
                 "mic": app.mic_on,
                 "hybrid": {"roomSide": listen.hears_room_too, "echoCancel": app.echo.on, "gated": listen.gated,
                            "echo": listen.echo_gate.echo, "music": listen.echo_gate.playing_music(time.monotonic())},
@@ -243,6 +244,9 @@ def command(app, line: str) -> dict:
     if cmd == "view":
         app.set_view(arg)
         return {"ok": True, "view": app.settings.view}
+    if cmd == "subtitles":
+        listen.set_subtitles(arg)
+        return {"ok": True, "subtitles": app.settings.subtitles}
     if cmd == "dock":
         if arg in ("on", "off"):
             app.set_show_in_dock(arg == "on")
@@ -612,6 +616,8 @@ def _fixes(app, cmd: str, arg: str) -> dict:
         line.src = text
         app.store.replace(sid, line)
         fx.apply_known(line_id, sid)
+        if line.dst is None:
+            return {"ok": True}
 
         def run():
             dst = app.translator.translate(text, line.srcLang, line.dstLang, app.translator.SENTENCE)

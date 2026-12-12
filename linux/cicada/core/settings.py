@@ -25,6 +25,7 @@ class AppSettings:
         "aiCustomNotesBase": "",
         "aiCustomOnly": False,
         "view": "notes",
+        "subtitles": "both",
         "showInCapture": False,
         "onboarded": False,
         "heardSystemAudio": False,
@@ -52,6 +53,7 @@ class AppSettings:
     }
 
     SOURCES = ("system", "room", "both")
+    SUBTITLES = ("both", "translation", "original")
 
     def __init__(self, **kw):
         for k, v in self.FIELDS.items():
@@ -79,6 +81,10 @@ class AppSettings:
     @property
     def hears_room(self) -> bool:
         return self.listenSource != "system"
+
+    @property
+    def translation_off(self) -> bool:
+        return self.subtitles == "original"
 
     @property
     def speak_from_code(self) -> str:
@@ -109,6 +115,8 @@ class AppSettings:
                     kw = {k: o[k] for k, d in AppSettings.FIELDS.items() if k in o and type(o[k]) is type(d)}
                     if kw.get("notesLanguage") not in (None, "mine", "source"):
                         kw["notesLanguage"] = "mine"
+                    if kw.get("subtitles") not in (None, *AppSettings.SUBTITLES):
+                        kw["subtitles"] = "both"
                     kw.pop("listenSource", None)
                     return AppSettings(**kw)
         except OSError as e:

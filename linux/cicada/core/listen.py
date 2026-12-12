@@ -208,6 +208,43 @@ class ListenEngine:
         Log.d("notesLanguage=%s meetingOnly=%s" % (self.notes_code(live) if live else choice, meeting_only))
         self._changed()
 
+    def set_subtitles(self, mode: str) -> None:
+        was_off = self.settings.translation_off
+        self.settings.subtitles = mode if mode in self.settings.SUBTITLES else "both"
+        self.settings.save()
+        if was_off:
+            self.translation_resumed()
+        Log.d("subtitles=%s" % self.settings.subtitles)
+        self._changed()
+
+    def translation_resumed(self) -> None:
+        sid = self.session_id
+        if not self.listening or sid is None or self.settings.translation_off:
+            return
+        heard = [l for l in self.store.lines(sid) if l.speaker != "me"]
+        for line in heard[-3:]:
+            target = self.settings.resolved_target(line.srcLang)
+            if line.dst is None and line.srcLang != target:
+                self._pool.submit(self._resume, sid, line, target)
+
+    def _resume(self, sid: str, line, target: str) -> None:
+        dst = self.translator.translate(line.src, line.srcLang, target, Translator.SENTENCE)
+        if dst is None:
+            self._changed()
+            return
+        now = self.store.line(sid, line.id)
+        if now is None or now.src != line.src or now.dst is not None or self.settings.translation_off:
+            return
+        with self._gate:
+            last = next((l.last for l in self._lanes() if l.last is not None and l.last.id == line.id), None)
+            if last is not None:
+                if last.src != line.src:
+                    return
+                last.dst, last.dstLang = dst, target
+        now.dst, now.dstLang = dst, target
+        self.store.replace(sid, now)
+        self._changed()
+
     @property
     def spoken(self):
         with self._gate:
@@ -540,8 +577,9 @@ class ListenEngine:
         if sid is None:
             return
         target = self.settings.resolved_target(heard.lang)
-        translation = heard.translation if getattr(seg, "asked", target) == target else None
         voice = self._voice(seg, heard)
+        off = self.settings.translation_off
+        translation = heard.translation if not off and getattr(seg, "asked", target) == target else None
         with self._gate:
             h = lane.hint
             if h is None:
@@ -585,6 +623,8 @@ class ListenEngine:
             only_fix = not joined and line.dst is not None
 
             def retranslate():
+                if self.settings.translation_off:
+                    return
                 if only_fix:
                     dst = self.translator.fix(src, line.srcLang, target)
                     if dst is None:

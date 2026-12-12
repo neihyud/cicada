@@ -8,6 +8,7 @@ from ..core import notes as notesmod
 from ..core import problem
 from ..core import live_fixes, roommic, speakers, transcript_search
 from ..core.strings import L, LF
+from ..core.subtitles import displayed
 from ..core.support import Log, clock
 from . import ui, x11
 
@@ -434,7 +435,7 @@ class NotesWindow(Gtk.Window):
         pending = self.app.listen.listening and self.app.listen.pending > 0
         topics = [(t.start, t.title) for t in self.app.notes.notes.topics]
         self._places = roommic.heard_both(lines)
-        key = (self._places, len(lines), lines[-1].id if lines else None, (lines[-1].dst or "") if lines else "", tuple(terms), current,
+        key = (self._places, len(lines), lines[-1].id if lines else None, tuple((l.src, l.dst) for l in lines), tuple(terms), current,
                tuple(sorted(nums.items())), tuple(sorted(names.items())), pending, tuple(topics),
                tuple((l.id, tuple((f.from_, f.to, f.ask, f.off, f.user) for f in l.fixes)) for l in lines if l.fixes))
         self._newest = lines[-1].id if lines and self.app.listen.listening else None
@@ -780,14 +781,15 @@ class NotesWindow(Gtk.Window):
                     n = nums[line.id]
                     box.pack_start(ui.text(speakers.label(n, speakers.names(session)), 11, "spk%d" % ((n - 1) % 4 + 1),
                                            bold=True, wrap=False), False, False, 0)
-            if line.dst and line.dst != line.shown:
+            above, main = displayed(line.shown, line.dst, self.app.settings.subtitles)
+            if above:
                 src = ui.fixed(line, 13 if self.subtitles else 12, "secondary")
                 if self.subtitles:
                     src.set_line_wrap(False)
                     src.set_ellipsize(Pango.EllipsizeMode.END)
                 box.pack_start(src, False, False, 0)
-            box.pack_start(ui.text(line.dst or line.shown, big, "ink", bold=True, width_chars=60 if self.subtitles else 30,
-                                   lang=line.dstLang if line.dst else line.srcLang), False, False, 0)
+            box.pack_start(ui.text(main, big, "ink", bold=True, width_chars=60 if self.subtitles else 30,
+                                   lang=line.dstLang if main == line.dst else line.srcLang), False, False, 0)
             if not self.subtitles and (listen.pending > 0 or kind == "busy"):
                 foot = ui.hbox(6)
                 foot.pack_start(ui.text("•••", 11, "accent", wrap=False, ellipsize=False), False, False, 0)
@@ -861,7 +863,7 @@ class NotesWindow(Gtk.Window):
             row.pack_end(b, False, False, 0)
             body.pack_start(ui.pad(ui.panel(ui.pad(row, 12), "notice", "error"), 0, 0, 10, 0), False, False, 0)
             return
-        elif live and self.app.translator.google_off and self.app.translator.sentences_untranslated:
+        elif live and not self.app.settings.translation_off and self.app.translator.google_off and self.app.translator.sentences_untranslated:
             notes_wait = status in (notesmod.UNREACHABLE, notesmod.UPDATING) and ling.check_result.reason == "unreachable"
             tone = "waiting"
             text = LF("译文和纪要等 %@ 恢复 · 字幕先显示原文", name) if notes_wait else LF("译文等 %@ 恢复 · 字幕先显示原文", name)

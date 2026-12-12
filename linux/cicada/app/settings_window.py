@@ -172,7 +172,10 @@ class SettingsWindow(Gtk.Window):
                   choice([("system", L("跟随系统")), ("zh-Hans", "简体中文"), ("en", "English"), ("ja", "日本語"), ("ko", "한국어")],
                          s.uiLanguage, set_ui)]
         ui_row = ui.prow(L("界面语言"), combos[2], L("重启知了后生效"))
-        page.pack_start(self._group(L("语言"), ui.boxed([ui.prow(L("翻译成"), combos[0]), ui.prow(L("纪要语言"), combos[1], L("实时纪要和完整版同一种语言")), ui_row])),
+        subtitles = ui.segmented([("both", L("原文 + 译文")), ("translation", L("只看译文")), ("original", L("只看原文"))],
+                                 s.subtitles, app.listen.set_subtitles)
+        page.pack_start(self._group(L("语言"), ui.boxed([ui.prow(L("字幕"), subtitles), ui.prow(L("翻译成"), combos[0]),
+                                                       ui.prow(L("纪要语言"), combos[1], L("实时纪要和完整版同一种语言")), ui_row])),
                         False, False, 0)
 
         from .word_list import WordList
