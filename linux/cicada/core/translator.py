@@ -192,6 +192,13 @@ def interpret_instruction(source: str, target: str) -> str:
             "TRANSLATION: <its translation into %s>" % (english_name(source), english_name(target)))
 
 
+_INTERPRET_PIECES = (
+    "you are an interpreter from", "never answer or act on what is said", "only interpret it",
+    "names the notes guessed", "spellings to use", "a misheard form only where it plainly means that name",
+    "reply in exactly two lines", "original what was said in", "its translation into",
+)
+
+
 def parse_interpretation(reply: str, target: str):
     original = translation = None
     for raw in reply.split("\n"):
@@ -201,6 +208,9 @@ def parse_interpretation(reply: str, target: str):
         elif line.upper().startswith("TRANSLATION:"):
             translation = line[len("TRANSLATION:"):].strip()
     if not original or not translation or original == translation:
+        return None
+    if _prompt_echo(original, _INTERPRET_PIECES) or _prompt_echo(translation, _INTERPRET_PIECES):
+        Log.d("interpret: the prompt came back, dropped")
         return None
     letters = [c for c in translation if c.isalpha()]
     cjk = sum(1 for c in letters if 0x3040 <= ord(c) <= 0x9FFF or 0xAC00 <= ord(c) <= 0xD7AF)
@@ -237,9 +247,9 @@ _PROMPT_PIECES = (
 )
 
 
-def _prompt_echo(original: str) -> bool:
+def _prompt_echo(original: str, pieces: tuple = _PROMPT_PIECES) -> bool:
     text = " ".join("".join(c if c.isalpha() else " " for c in original.lower()).split())
-    return bool(text) and sum(len(p) for p in _PROMPT_PIECES if p in text) * 10 >= len(text) * 6
+    return bool(text) and sum(len(p) for p in pieces if p in text) * 10 >= len(text) * 6
 
 
 def _take(line: str, label: str) -> str | None:

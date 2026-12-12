@@ -16,6 +16,7 @@ from .ling import LingError, TTS_RATE
 from .models import TranscriptLine
 from .segmenter import Segmenter
 from .support import Log
+from .translator import _STRAY
 
 _END = object()
 
@@ -292,5 +293,5 @@ def filler(text: str) -> bool:
     if 0 < len(trimmed) <= 12 and trimmed[-1] in ":：":
         return True
     words = [w for w in re.split(r"[^\w]+|[\d_]+", text.lower()) if w]
-    return not words or all(w in FILLERS or (len(w) > 1 and len(set(w)) == 1 and w[0] in FILLERS) for w in words)
+    return not words or all(w in FILLERS or w in _STRAY or (len(w) > 1 and len(set(w)) == 1 and w[0] in FILLERS) for w in words)
 
