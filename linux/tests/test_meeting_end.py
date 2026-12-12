@@ -154,6 +154,7 @@ class HeardWordsTests(unittest.TestCase):
         Paths.log_override = os.path.join(Paths.home_override, "debug.log")
         self.addCleanup(lambda: (setattr(Paths, "home_override", None), setattr(Paths, "log_override", None)))
         store = SessionStore()
+        self.addCleanup(store.flush)
         sid = store.begin().id
         heard = []
         store.on_words(heard.append)

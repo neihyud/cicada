@@ -455,7 +455,7 @@ class StubLing:
 GOOGLE = Response(200, '[[["周五发布。","We ship on Friday",null,null,1]]]')
 
 
-class GoogleOff(unittest.TestCase):
+class GoogleOff(Base):
     def translator(self, ling, google=GOOGLE):
         from cicada.core.translator import Translator
         fake = Fake(lambda u, b: google)

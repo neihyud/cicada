@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -328,7 +329,10 @@ class Checks(Base):
         ling.check()
         self.assertFalse(ling.network_changed())
         ling.check_result = aicheck.simulated("unreachable")
+        rechecked = threading.Event()
+        ling.check = rechecked.set
         self.assertTrue(ling.network_changed())
+        self.assertTrue(rechecked.wait(5))
 
     def test_a_stale_check_is_dropped(self):
         ling, s = self.client(service())

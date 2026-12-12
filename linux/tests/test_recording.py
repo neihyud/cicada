@@ -114,6 +114,7 @@ class Recording(tc.Base):
         time.sleep(0.5)
         heard = engine.heard_seconds
         engine.stop(ended_at)
+        engine._pool.shutdown(wait=True)
         return rec, heard
 
     def test_every_sample_heard_is_written_then_rewrapped(self):
@@ -146,7 +147,7 @@ def loud(pcm, a, b):
     return max((abs(v) for v in pcm[int(a * RATE):int(b * RATE)]), default=0)
 
 
-class Mix(unittest.TestCase):
+class Mix(tc.Base):
     def test_the_room_is_added_where_it_was_heard(self):
         rec = FakeRecorder()
         mix = RoomMix(rec)
@@ -200,6 +201,7 @@ class Mix(unittest.TestCase):
             d.wait(10)
         time.sleep(0.3)
         e.stop()
+        e._pool.shutdown(wait=True)
         self.assertTrue(rec.closed)
         self.assertTrue(rec.finished.wait(5))
         self.assertGreater(loud(rec.pcm, 1.2, 2.0), 3000, "the room's tone, after the computer's ended")
