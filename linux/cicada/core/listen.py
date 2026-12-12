@@ -141,10 +141,12 @@ class ListenEngine:
         self.problem = None
         self.problem_kind = None
         self._server_errors = 0
+        self._unheard = 0
         self._voiced = 0.0
         self.loudness = None
         self.speakers = None
         self.on_voice = None
+        self.on_unheard = None
         self.fixes = None
         self._voice_pool = ThreadPoolExecutor(1, thread_name_prefix="Voiceprint")
         self._deliver_lock = threading.Lock()
@@ -247,7 +249,7 @@ class ListenEngine:
             self._in_flight.clear()
             self._line_count = 0
             self.problem = self.problem_kind = None
-            self._server_errors = 0
+            self._server_errors = self._unheard = 0
             self._voiced = 0.0
         self.notes.begin(session.id)
         if self.speakers is not None:
@@ -442,15 +444,19 @@ class ListenEngine:
             try:
                 heard = self.translator.hear(wav, seg.asked, lang)
                 with self._gate:
-                    self._server_errors = 0
+                    self._server_errors = self._unheard = 0
                 self.problem = self.problem_kind = None
             except LingError as e:
                 with self._gate:
                     self._server_errors = self._server_errors + 1 if server_error(e) else 0
                     shown = not server_error(e) or self._server_errors >= SERVER_ERRORS_SHOWN
+                    self._unheard = 0 if e.kind in (LingError.HIJACKED, LingError.PARSE) else self._unheard + 1
+                    unheard = self._unheard >= SERVER_ERRORS_SHOWN
                 if shown:
                     self.problem_kind, self.problem = problem(e, self.ling.provider.name, self.ling.config().hear_model)
                 Log.d("listen: segment %d failed %s" % (seg.index, e))
+                if unheard and self.on_unheard is not None:
+                    self.on_unheard(self.session_id)
             except Exception as e:  # noqa: BLE001
                 Log.d("listen: segment %d failed %s" % (seg.index, type(e).__name__))
             Log.d("listen: segment %d %.1fs -> %s in %d ms" % (seg.index, seg.seconds, heard.lang if heard else "nothing",

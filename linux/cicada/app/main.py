@@ -102,6 +102,7 @@ class Controller:
         self.notes.on_change(self.changed)
         self.store.on_change(lambda _id: self.changed())
         self.store.on_words(self._words)
+        self.listen.on_unheard = self._unheard
         self.ling.on_change(self.changed)
         from ..core.folder_export import FolderExporter
         self.folder_export = FolderExporter(self.store, self.settings)
@@ -120,6 +121,7 @@ class Controller:
         self._queued = False
         self.launcher = os.path.join(ROOT, "bin", "cicada")
         self.end_watch = None
+        self._unheard_sid = None
         self.ending = None
         self.auto_ended = False
         self.fake_calls = None
@@ -744,7 +746,7 @@ class Controller:
             w = self.end_watch
             w.config = self.end_config()
             s = self.store.get(self.listen.session_id) if self.listen.session_id else None
-            reason = w.tick(now, calls, bool(s and s.lines))
+            reason = w.tick(now, calls, bool(s and (s.lines or s.id == self._unheard_sid)))
             self._set_ending(w.pending)
             if reason is not None:
                 self._auto_end(reason, w)
@@ -759,6 +761,10 @@ class Controller:
                 self._set_ending(self.end_watch.pending)
             return False
         GLib.idle_add(run)
+
+    def _unheard(self, sid: str) -> None:
+        self._unheard_sid = sid
+        self._words(sid)
 
     def _set_ending(self, p) -> None:
         if p == self.ending:

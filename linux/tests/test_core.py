@@ -1094,6 +1094,47 @@ class Listening(Base):
         self.assertEqual(2, len(calls))
         self.assertEqual([], [p for p in seen if p], "two blips: nothing to say yet")
 
+    def test_sound_the_ai_service_failed_on_is_told_apart_from_sound_it_found_empty(self):
+        music = "LANG: en\nORIGINAL: NONE\nTRANSLATION: NONE"
+
+        def run(answer):
+            asked = []
+
+            def respond(body):
+                if "Ming-3.0-audio-flash" not in body:
+                    return reply("{}")
+                asked.append(1)
+                return answer(len(asked))
+            LingClient.spacing = 0.05
+            ling = client(Fake(respond))
+            store = SessionStore()
+            engine = ListenEngine(ling, Translator(ling), store, NotesEngine(ling, store), AppSettings(target="zh-CN"))
+            unheard = []
+            engine.on_unheard = unheard.append
+            src = PcmAudioSource(lambda: concat(*[x for _ in range(7) for x in (tone(1.0), silence(3.0))]), speed=0)
+            ended = threading.Event()
+            src.on_ended = lambda why: ended.set()
+            engine.start(src, "file")
+            ended.wait(10)
+            time.sleep(0.5)
+            engine.stop()
+            engine._pool.shutdown(wait=True)
+            engine.notes._work.shutdown(wait=True)
+            store.flush()
+            return unheard, engine.session_id
+
+        def offline(n):
+            raise OSError("offline")
+        for name, answer in (("bad key", lambda n: Response(401, "{}")), ("server error", lambda n: Response(502, "")),
+                             ("offline", offline)):
+            with self.subTest(name):
+                unheard, sid = run(answer)
+                self.assertEqual([sid] * 5, unheard, "from the third failed segment in a row")
+        for name, answer in (("music", lambda n: reply(music)), ("search-style", lambda n: reply("作为一个人工智能语言模型，我无法")),
+                             ("one failure in three", lambda n: Response(502, "") if n % 3 == 1 else reply(music))):
+            with self.subTest(name):
+                self.assertEqual([], run(answer)[0], "the service answered: nothing missed")
+
     def test_follow_system_translates_my_own_language_into_the_next(self):
         asked = []
 
