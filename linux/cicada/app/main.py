@@ -79,9 +79,9 @@ class Controller:
         self.translator.fix_context = self.fixes.context
         self.translator.on_fixes = self.fixes.received
         from ..core.speak import SpeakEngine
-        from .room import TALK_MIC, TALK_SINK, EchoCanceller, Player, VirtualMic
+        from .room import TALK_MIC, TALK_SINK, TALK_STATE, EchoCanceller, Player, VirtualMic
         self.room = VirtualMic()
-        self.talk_echo = EchoCanceller(TALK_SINK, TALK_MIC, "talk-sink", agc_off=True)
+        self.talk_echo = EchoCanceller(TALK_SINK, TALK_MIC, TALK_STATE, agc_off=True)
         self._talk_echo_lock = threading.Lock()
         self.echo = EchoCanceller()
         self.room_echo_cancel = False

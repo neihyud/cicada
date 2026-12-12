@@ -248,11 +248,12 @@ AEC_SINK = "cicada_aec_out"
 AEC_MIC = "cicada_aec_mic"
 TALK_SINK = "cicada_talk_out"
 TALK_MIC = "cicada_talk_mic"
+TALK_STATE = "saved-talk-sink"
 NO_AGC = 'aec_args="analog_gain_control=0 digital_gain_control=0"'
 
 
 class EchoCanceller:
-    def __init__(self, sink: str = AEC_SINK, source: str = AEC_MIC, state: str = "real-sink",
+    def __init__(self, sink: str = AEC_SINK, source: str = AEC_MIC, state: str = "saved-sink",
                  agc_off: bool = False):
         self.sink = sink
         self.source = source
@@ -260,6 +261,7 @@ class EchoCanceller:
         self.agc_off = agc_off
         self.on = False
         self.mic = None
+        self._lock = threading.Lock()
         try:
             with open(self._state_path()) as f:
                 self.real_sink = f.read().strip() or None
@@ -269,47 +271,57 @@ class EchoCanceller:
     def _state_path(self) -> str:
         return os.path.join(os.path.dirname(Paths.log()), self.state)
 
+    def _save(self) -> None:
+        try:
+            with open(self._state_path(), "w") as f:
+                f.write(self.real_sink or "")
+        except OSError:
+            pass
+
+    def _forget(self) -> None:
+        if self.real_sink:
+            self.real_sink = None
+            self._save()
+
     def _ours(self, modules) -> list:
         return [i for i, name, arg in modules if name == "module-echo-cancel" and ("sink_name=" + self.sink) in arg]
 
     def create(self, mic: str) -> str | None:
-        try:
-            s = _Session()
-        except OSError:
-            return None
-        try:
-            if not s.ok:
-                return None
-            self._give_back(s)
-            sink = s.server().get("sink")
-            if not sink or sink.startswith("cicada_"):
-                Log.d("echo cancel %s: the default output is %s, not made" % (self.sink, sink))
-                return None
-            self.real_sink = sink
+        with self._lock:
             try:
-                with open(self._state_path(), "w") as f:
-                    f.write(sink)
+                s = _Session()
             except OSError:
-                pass
-            desc = L("知了 · 防回声").replace("'", "")
-            args = ("aec_method=webrtc source_master=%s sink_master=%s source_name=%s sink_name=%s "
-                    "source_properties=\"device.description='%s'\" sink_properties=\"device.description='%s'\""
-                    % (mic, sink, self.source, self.sink, desc, desc))
-            index = s.load("module-echo-cancel", args + " " + NO_AGC) if self.agc_off else None
-            if index is None:
-                if self.agc_off:
-                    Log.d("echo cancel %s: not loaded with gain control off, again with the defaults" % self.sink)
-                index = s.load("module-echo-cancel", args)
-            if index is None:
-                Log.d("echo cancel %s: module not loaded" % self.sink)
                 return None
-            s.set_default_sink(self.sink)
-            self.on = True
-            self.mic = mic
-            Log.d("echo cancel %s: on, in front of the default output" % self.sink)
-            return self.source
-        finally:
-            s.close()
+            try:
+                if not s.ok:
+                    return None
+                self._give_back(s)
+                sink = s.server().get("sink")
+                if not sink or sink.startswith("cicada_"):
+                    Log.d("echo cancel %s: the default output is %s, not made" % (self.sink, sink))
+                    return None
+                self.real_sink = sink
+                self._save()
+                desc = L("知了 · 防回声").replace("'", "")
+                args = ("aec_method=webrtc source_master=%s sink_master=%s source_name=%s sink_name=%s "
+                        "source_properties=\"device.description='%s'\" sink_properties=\"device.description='%s'\""
+                        % (mic, sink, self.source, self.sink, desc, desc))
+                index = s.load("module-echo-cancel", args + " " + NO_AGC) if self.agc_off else None
+                if index is None:
+                    if self.agc_off:
+                        Log.d("echo cancel %s: not loaded with gain control off, again with the defaults" % self.sink)
+                    index = s.load("module-echo-cancel", args)
+                if index is None:
+                    Log.d("echo cancel %s: module not loaded" % self.sink)
+                    self._forget()
+                    return None
+                s.set_default_sink(self.sink)
+                self.on = True
+                self.mic = mic
+                Log.d("echo cancel %s: on, in front of the default output" % self.sink)
+                return self.source
+            finally:
+                s.close()
 
     def ready(self, mic: str) -> bool:
         if not self.on or mic != self.mic:
@@ -330,20 +342,24 @@ class EchoCanceller:
             s.unload(index)
 
     def remove(self) -> None:
-        try:
-            s = _Session()
-        except OSError:
-            return
-        try:
-            if s.ok:
-                had = bool(self._ours(s.modules()))
-                self._give_back(s)
-                if had:
-                    Log.d("echo cancel %s: removed" % self.sink)
-            self.on = False
-            self.mic = None
-        finally:
-            s.close()
+        with self._lock:
+            try:
+                s = _Session()
+            except OSError:
+                return
+            try:
+                if s.ok:
+                    had = bool(self._ours(s.modules()))
+                    self._give_back(s)
+                    if had:
+                        Log.d("echo cancel %s: removed" % self.sink)
+                    elif self.real_sink and not self.on:
+                        s.set_default_sink(self.real_sink)
+                    self._forget()
+                self.on = False
+                self.mic = None
+            finally:
+                s.close()
 
 
 class Player:
