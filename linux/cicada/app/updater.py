@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -154,6 +155,11 @@ class Updates:
         threading.Thread(target=run, name="Update", daemon=True).start()
 
     def _hand_over(self, tree: str, u) -> None:
+        if self.app.listen.listening:
+            shutil.rmtree(os.path.dirname(tree), ignore_errors=True)
+            self.installing, self.progress = False, None
+            self.install()
+            return
         updates.hand_over(tree, u.version, ["--dev"] if Paths.dev else [])
         self.app.quit()
 
