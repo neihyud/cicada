@@ -108,7 +108,7 @@ class NotesEngine:
             if sid is not None:
                 self._finals.append(sid)
         if sid is not None:
-            self._update(sid, final=True)
+            self._work.submit(self._update, sid, True)
 
     def show(self, sid: str) -> None:
         with self._gate:

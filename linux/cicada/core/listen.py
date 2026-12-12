@@ -134,6 +134,8 @@ class ListenEngine:
         self._line_count = 0
         self._listeners = []
         self.listening = False
+        self._stopped = threading.Event()
+        self._stopped.set()
         self.session_id = None
         self.recorder = None
         self._recording = None
@@ -230,7 +232,7 @@ class ListenEngine:
         return self._room is not None
 
     def start(self, source, kind: str, mic: bool = False) -> None:
-        if self.listening:
+        if self.listening or self.stopping:
             return
         session = self.store.begin()
         self.session_id = session.id
@@ -363,10 +365,22 @@ class ListenEngine:
         Log.d("listen: room side stopped")
         self._changed()
 
+    @property
+    def stopping(self) -> bool:
+        return not self._stopped.is_set()
+
     def stop(self, ended_at=None) -> None:
         if not self.listening:
+            self._stopped.wait()
             return
+        self._stopped.clear()
         self.listening = False
+        try:
+            self._stop(ended_at)
+        finally:
+            self._stopped.set()
+
+    def _stop(self, ended_at) -> None:
         for lane in self._lanes():
             self._end_lane(lane)
         with self._gate:
@@ -388,7 +402,7 @@ class ListenEngine:
             self._pool.submit(rec.finish, until)
         Log.d("listen: stopped %s, %d lines" % (sid, self._line_count))
         self._changed()
-        self._pool.submit(self.notes.finish)
+        self.notes.finish()
 
     @staticmethod
     def _end_lane(lane) -> None:

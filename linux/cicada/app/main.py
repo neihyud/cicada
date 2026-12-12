@@ -632,6 +632,9 @@ class Controller:
     def start_listening(self, source, kind: str, checked: bool = False) -> None:
         if self.listen.listening:
             return
+        if self.listen.stopping:
+            GLib.timeout_add(200, lambda: self.start_listening(source, kind, checked) and False)
+            return
         if not self.ling.has_key:
             self.show_onboarding()
             return
@@ -939,6 +942,9 @@ class Controller:
             return
         if self.listen.listening:
             return
+        if self.listen.stopping:
+            GLib.timeout_add(200, lambda: self.play_sample() and False)
+            return
         player = next((p for p in ("pw-play", "paplay", "aplay") if shutil.which(p)), None)
         self.start_listening(PcmAudioSource(path, 1.0), "file")
         if player and self.listen.listening:
@@ -966,7 +972,7 @@ class Controller:
                 self.room.remove()
             if self.echo.on:
                 self.echo.remove()
-            if self.listen.listening:
+            if self.listen.listening or self.listen.stopping:
                 sid = self.listen.session_id
                 self.listen.stop()
                 if sid and self.store.get(sid) is not None:

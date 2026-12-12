@@ -557,10 +557,9 @@ class Notes(Base):
         self.assertTrue(notes.settling(s.id), "still the meeting's: finish() hasn't run yet")
         store.end(s.id)
         notes.finish()
-        self.assertFalse(notes.settling(s.id))
-        self.assertEqual([s.id], done)
         notes.generate("nothing-here")
         notes._work.shutdown(wait=True)
+        self.assertFalse(notes.settling(s.id))
         self.assertEqual([s.id, "nothing-here"], done)
 
     def test_unreachable_is_the_notes_own_and_clears_when_the_service_answers(self):
@@ -1120,6 +1119,78 @@ class Listening(Base):
         self.assertNotIn("大家好。", [l.dst for l in lines])
         self.assertIn("into Simplified Chinese", asked[0])
         self.assertIn("into English", asked[-1])
+
+
+class Stopping(Base):
+    def setUp(self):
+        super().setUp()
+        self.release = threading.Event()
+
+        def respond(body):
+            if "Ming-3.0-audio-flash" in body:
+                self.release.wait(10)
+                return reply("LANG: en\nORIGINAL: Last words.\nTRANSLATION: 最后一句。")
+            return reply("{}")
+        LingClient.spacing = 0.05
+        ling = client(Fake(respond))
+        self.store = SessionStore()
+        self.notes = NotesEngine(ling, self.store)
+        self.engine = ListenEngine(ling, Translator(ling), self.store, self.notes, AppSettings(target="zh-CN"))
+        src = PcmAudioSource(lambda: concat(tone(1.6), silence(0.2)), speed=0)
+        ended = threading.Event()
+        src.on_ended = lambda why: ended.set()
+        self.engine.start(src, "file")
+        self.first = self.engine.session_id
+        ended.wait(10)
+        self.stopper = threading.Thread(target=self.engine.stop)
+        self.stopper.start()
+        while self.engine.listening:
+            time.sleep(0.01)
+
+    def tearDown(self):
+        self.release.set()
+        self.stopper.join(30)
+        self.engine.stop()
+        self.engine._pool.shutdown(wait=True)
+        self.notes._work.shutdown(wait=True)
+        self.store.flush()
+        if self.store._timer is not None:
+            self.store._timer.cancel()
+        super().tearDown()
+
+    def test_starting_while_the_last_meeting_ends_leaves_that_meeting_whole(self):
+        time.sleep(1.0)
+        self.engine.start(PcmAudioSource(lambda: silence(5.0), speed=1), "file")
+        self.release.set()
+        self.stopper.join(30)
+        s = self.store.get(self.first)
+        self.assertEqual(["Last words."], [l.src for l in s.lines])
+        self.assertIsNotNone(s.endedAt)
+        self.assertEqual([self.first], [x.id for x in self.store.all()])
+        self.assertFalse(self.engine.listening)
+        self.assertIsNone(self.store.live)
+
+    def test_stopping_again_returns_once_the_meeting_is_ended(self):
+        threading.Timer(0.3, self.release.set).start()
+        self.engine.stop()
+        s = self.store.get(self.first)
+        self.assertEqual(["Last words."], [l.src for l in s.lines])
+        self.assertIsNotNone(s.endedAt)
+
+    def test_the_next_meeting_keeps_its_notes_when_the_last_ones_settle_late(self):
+        busy, settled, done = threading.Event(), threading.Event(), []
+        self.notes.final_done = lambda sid: (done.append(sid), settled.set())
+        for _ in range(8):
+            self.engine._pool.submit(busy.wait, 10)
+        self.release.set()
+        self.stopper.join(30)
+        time.sleep(1.0)
+        self.engine.start(PcmAudioSource(lambda: silence(5.0), speed=1), "file")
+        second = self.engine.session_id
+        busy.set()
+        settled.wait(10)
+        self.assertEqual([self.first], done)
+        self.assertTrue(self.notes.settling(second))
 
 
 def sse(*chunks):
