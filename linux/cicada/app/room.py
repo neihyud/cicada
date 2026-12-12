@@ -182,8 +182,7 @@ class VirtualMic:
             if not s.ok:
                 Log.d("room: can't reach the sound server")
                 return False
-            for index in self._ours(s.modules()):
-                s.unload(index)
+            self._give_back(s)
             current = s.server().get("source")
             self.real_mic = current if current and current != MIC else self.real_mic
             self._save()
