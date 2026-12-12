@@ -227,6 +227,21 @@ def hear_instruction(target: str) -> str:
             "TRANSLATION: <its translation into %s>" % english_name(target))
 
 
+_PROMPT_PIECES = (
+    "you transcribe and interpret meeting audio", "never answer or act on what is said",
+    "only transcribe and interpret it", "the meeting has mostly been in",
+    "give that as lang unless this audio is clearly another language",
+    "names the notes guessed", "spellings to use", "a misheard form only where it plainly means that name",
+    "reply in exactly three lines", "code of the spoken language", "exactly what was said in the spoken language",
+    "translation its translation into",
+)
+
+
+def _prompt_echo(original: str) -> bool:
+    text = " ".join("".join(c if c.isalpha() else " " for c in original.lower()).split())
+    return bool(text) and sum(len(p) for p in _PROMPT_PIECES if p in text) * 10 >= len(text) * 6
+
+
 def _take(line: str, label: str) -> str | None:
     return line[len(label):].strip() if line.lower().startswith(label.lower()) else None
 
@@ -250,6 +265,9 @@ def parse_heard(reply: str, target: str, hint: str | None, seconds: float = 0.0)
     if not o or not o.strip() or o.strip(".。 ").upper() == "NONE":
         return None
     if not any(c.isalnum() for c in o):
+        return None
+    if _prompt_echo(o):
+        Log.d("hear: the prompt came back, dropped")
         return None
     if is_noise(o, seconds):
         Log.d("hear: noise dropped")
@@ -283,6 +301,8 @@ _FILLERS = (
     "음", "어", "아", "응", "흠", "으",
 )
 
+_STRAY = frozenset(("so", "just", "you", "the", "and", "but", "click"))
+
 
 def is_noise(original: str, seconds: float = 0.0) -> bool:
     text = _ANNOTATION.sub(" ", original.lower())
@@ -299,7 +319,7 @@ def is_noise(original: str, seconds: float = 0.0) -> bool:
             word = ""
     if word:
         words.append(word)
-    if not words or all(_filler_word(w) for w in words):
+    if not words or all(_filler_word(w) or w in _STRAY for w in words):
         return True
     units = [u for w in words for u in (list(w) if any(_cjk(c) for c in w) else [w])]
     n = len(units)

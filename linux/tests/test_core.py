@@ -29,7 +29,7 @@ from cicada.core import session_store  # noqa: E402
 from cicada.core.session_store import SessionStore  # noqa: E402
 from cicada.core.settings import AppSettings  # noqa: E402
 from cicada.core.support import Paths  # noqa: E402
-from cicada.core.translator import Heard, Translator, clean_translation, hear_tokens, is_noise, parse_heard, parse_interpretation  # noqa: E402
+from cicada.core.translator import Heard, Translator, clean_translation, hear_instruction, hear_prompt, hear_tokens, is_noise, parse_heard, parse_interpretation  # noqa: E402
 from cicada.core.ling import StreamResponse  # noqa: E402
 from cicada.core.speak import SpeakEngine  # noqa: E402
 from cicada.core import speakers  # noqa: E402
@@ -349,6 +349,26 @@ class Hearing(Base):
         self.assertFalse(is_noise(spoken, 4.0))
         self.assertIsNone(parse_heard("LANG: zh-CN\nORIGINAL: 嗯，嗯，嗯，嗯，嗯，嗯。\nTRANSLATION: 嗯，嗯，嗯，嗯，嗯，嗯。", "zh-CN", None))
         self.assertEqual((800, 380, 800), (hear_tokens(0), hear_tokens(8.0), hear_tokens(30.0)))
+
+    def test_drops_what_a_room_mic_made_up(self):
+        for o in ("So.", "Just.", "You.", "Click.", "Click. Click.", "So, just.", "Um, so."):
+            self.assertTrue(is_noise(o), o)
+        for o in ("Yes.", "No.", "Okay.", "Yeah.", "Thank you.", "Thanks.", "So good.", "Just a second.", "You know what?",
+                  "What?", "Sorry.", "That's true.", "I think I have to go."):
+            self.assertFalse(is_noise(o), o)
+
+    def test_drops_the_prompt_heard_back(self):
+        def heard(o):
+            return parse_heard("LANG: en\nORIGINAL: %s\nTRANSLATION: %s" % (o, o), "en", None)
+        self.assertIsNone(heard("You transcribe and interpret meeting audio into English."))
+        prompt = hear_prompt("ja", "zh-CN", ["Cicada"]) + "\n" + hear_instruction("ja")
+        for s in (s.strip() for s in re.split(r"[\n.;]", prompt)):
+            if sum(c.isalpha() for c in s) > 12:
+                self.assertIsNone(heard(s), s)
+        self.assertIsNone(heard(" ".join(prompt.split("\n"))))
+        for o in ("Let's interpret the numbers for the meeting.", "我们开会吧。", "Can you translate this into Japanese?",
+                  "Its translation into Japanese is ready next week.", "The meeting has mostly been in the afternoon lately, right?"):
+            self.assertIsNotNone(heard(o), o)
 
     def test_follow_system_as_on_the_mac(self):
         for prefs, mine in ((["zh_CN.UTF-8"], "zh-CN"), (["en_US.UTF-8"], "en"), (["en_CA", "zh_CN"], "zh-CN"),
