@@ -3,6 +3,7 @@ from __future__ import annotations
 import ctypes
 import ctypes.util
 import os
+import threading
 import time
 
 from ..core.ling import TTS_RATE
@@ -108,11 +109,14 @@ class _Session:
             pass
         self.wait(self.l.pa_context_unload_module(self.ctx, index, done, None))
 
-    def set_default_source(self, name: str) -> None:
+    def set_default_source(self, name: str) -> bool:
+        box = {}
+
         @_SUCCESS_CB
-        def done(_c, _ok, _u):
-            pass
+        def done(_c, ok, _u):
+            box["ok"] = ok
         self.wait(self.l.pa_context_set_default_source(self.ctx, name.encode(), done, None))
+        return bool(box.get("ok"))
 
     def set_default_sink(self, name: str) -> None:
         @_SUCCESS_CB
@@ -127,13 +131,14 @@ class _Session:
 
 
 def _saved_path() -> str:
-    return os.path.join(os.path.dirname(Paths.log()), "real-mic")
+    return os.path.join(os.path.dirname(Paths.log()), "saved-mic")
 
 
 class VirtualMic:
     def __init__(self):
         self.real_mic = self._load()
         self.on = False
+        self._lock = threading.Lock()
 
     @staticmethod
     def _load():
@@ -150,15 +155,23 @@ class VirtualMic:
         except OSError:
             pass
 
+    def _forget(self) -> None:
+        if self.real_mic:
+            self.real_mic = None
+            self._save()
+
     def leftovers(self) -> None:
         try:
             s = _Session()
         except OSError:
             return
         try:
-            if s.ok and self._ours(s.modules()):
+            if not s.ok:
+                return
+            if self._ours(s.modules()):
                 Log.d("room: removing 知了 麦克风 left by an earlier run")
                 self._give_back(s)
+            self._forget()
         finally:
             s.close()
 
@@ -173,6 +186,10 @@ class VirtualMic:
                 and (("sink_name=" + SINK) in arg or ("source_name=" + MIC) in arg)]
 
     def create(self) -> bool:
+        with self._lock:
+            return self._create()
+
+    def _create(self) -> bool:
         try:
             s = _Session()
         except OSError as e:
@@ -183,8 +200,9 @@ class VirtualMic:
                 Log.d("room: can't reach the sound server")
                 return False
             self._give_back(s)
-            current = s.server().get("source")
-            self.real_mic = current if current and current != MIC else self.real_mic
+            if not (self.real_mic and s.set_default_source(self.real_mic)):
+                current = s.server().get("source")
+                self.real_mic = current if current and current != MIC else self.real_mic
             self._save()
             sink_desc = L("知了 · 给会议的声音").replace("'", "")
             mic_desc = L("知了 麦克风").replace("'", "")
@@ -195,6 +213,7 @@ class VirtualMic:
                 Log.d("room: modules not loaded (%s, %s)" % (a, b))
                 for index in self._ours(s.modules()):
                     s.unload(index)
+                self._forget()
                 return False
             s.set_default_source(MIC)
             self.on = True
@@ -204,6 +223,10 @@ class VirtualMic:
             s.close()
 
     def remove(self) -> None:
+        with self._lock:
+            self._remove()
+
+    def _remove(self) -> None:
         try:
             s = _Session()
         except OSError:
@@ -212,6 +235,7 @@ class VirtualMic:
             if not s.ok:
                 return
             self._give_back(s)
+            self._forget()
             self.on = False
             Log.d("room: 知了 麦克风 removed")
         finally:

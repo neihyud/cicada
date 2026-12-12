@@ -123,7 +123,7 @@ PulseAudio / PipeWire：默认输出的 monitor（@DEFAULT_MONITOR@），服务�
 
 ## 同声传译（2026-11-04）
 
-- 知了 麦克风：`module-null-sink cicada_room` + `module-remap-source cicada_mic`（描述“知了 麦克风”），开着时设成默认输入，所以会议软件选“默认”也能用。原来的默认输入记在 `~/.local/state/cicada/real-mic`，关掉、退出、SIGTERM / SIGHUP、被杀后下次启动都会还回去。
+- 知了 麦克风：`module-null-sink cicada_room` + `module-remap-source cicada_mic`（描述“知了 麦克风”），开着时设成默认输入，所以会议软件选“默认”也能用。原来的默认输入记在 `~/.local/state/cicada/saved-mic`，关掉、退出、SIGTERM / SIGHUP、被杀后下次启动都会还回去。
 - 开始 / 停止是切换，不是按住：GNOME 的 Wayland 不给普通应用全局按键事件。入口：纪要窗的麦克风、托盘、Super + Shift + S（`cicada --speak`，没在运行就先启动再开始说）。
 - 一句：分段 → Ming 音频模型（ORIGINAL / TRANSLATION 两行，两行都有、译文不同于原文且是目标文字才算）→ Ming TTS 流式 24 kHz → 知了 麦克风。翻译三路并行，按顺序说；下一句的声音在上一句播完前开始取。
 - 回声：听的同时记录系统声音的响度，一句里一半以上时间系统在放声音就丢掉，并提示“对方在说话时说的，没有说出去”。这也会丢掉戴耳机时和对方抢话的那句，所以设置里有“戴着耳机”，打开就不丢。
