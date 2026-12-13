@@ -100,10 +100,10 @@ class NotesEngine:
             self._ticker.set()
             self._ticker = None
 
-    def finish(self) -> None:
+    def finish(self, final: bool = True) -> None:
         with self._gate:
             self._stop_ticker()
-            sid = self._session_id
+            sid = self._session_id if final else None
             self._session_id = None
             if sid is not None:
                 self._finals.append(sid)

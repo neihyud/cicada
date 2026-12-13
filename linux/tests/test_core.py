@@ -562,6 +562,24 @@ class Notes(Base):
         self.assertFalse(notes.settling(s.id))
         self.assertEqual([s.id, "nothing-here"], done)
 
+    def test_finishing_for_quit_asks_the_service_nothing(self):
+        store = SessionStore()
+        fake = Fake(lambda body: reply("{}"))
+        notes = NotesEngine(client(fake), store)
+        done = []
+        notes.final_done = done.append
+        s = store.begin()
+        store.append(s.id, TranscriptLine(id="h1-1", t=0, src="x", srcLang="en", dstLang="zh-CN"))
+        store._timer.cancel()
+        notes.begin(s.id)
+        notes.finish(final=False)
+        notes.finish()
+        notes._work.shutdown(wait=True)
+        self.assertEqual([], fake.calls)
+        self.assertFalse(notes.settling(s.id))
+        self.assertEqual([], done)
+        self.assertIsNone(notes._ticker)
+
     def test_unreachable_is_the_notes_own_and_clears_when_the_service_answers(self):
         store = SessionStore()
         down = [True]

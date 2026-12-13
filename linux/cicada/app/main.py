@@ -966,6 +966,7 @@ class Controller:
             self.records_window.commit_delete()
 
         def run():
+            self.notes.finish(final=False)
             self.speak.cancel()
             self.talk_echo.remove()
             if self.room.on:
