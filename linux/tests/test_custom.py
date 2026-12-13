@@ -200,6 +200,14 @@ class Check(Base):
         self.assertTrue(r.slow)
         self.assertIn("思考", r.slow_line())
 
+    def test_a_thinking_model_that_runs_out_of_tokens_is_slow(self):
+        fake = Fake(lambda u, b: Response(404, "") if u.endswith("/models") else answer(None, reasoning_content="Let me think…"))
+        ling, _ = self.client(fake, "custom", key=None, **custom())
+        self.assertEqual(OK, ling.check())
+        self.assertTrue(ling.check_result.translate.thinks)
+        self.assertIn("思考", ling.check_result.slow_line())
+        self.assertTrue(any("json_object" in b for _, b in fake.sent))
+
     def test_a_model_that_answers_json_without_json_mode_passes(self):
         def respond(url, body):
             if url.endswith("/models"):

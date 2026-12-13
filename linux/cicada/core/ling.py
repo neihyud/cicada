@@ -394,8 +394,12 @@ class LingClient:
                 self.chat("Reply with OK.", "Reply.", SPEAK, max_tokens=5, timeout=10.0, model="Ling-3.0-tiny", reply=roots)
             elif c.provider.id == "custom":
                 asked = time.monotonic()
-                self.chat(CHECK_SENTENCE, "Translate.", SPEAK, max_tokens=120, timeout=30.0, reply=roots)
-                r.translate = aicheck.Speed(time.monotonic() - asked, bool(roots) and thought(roots[-1]))
+                try:
+                    self.chat(CHECK_SENTENCE, "Translate.", SPEAK, max_tokens=120, timeout=30.0, reply=roots)
+                except LingError as e:
+                    if e.kind != LingError.PARSE or not roots:
+                        raise
+                r.translate = aicheck.Speed(time.monotonic() - asked, thought(roots[-1]))
             else:
                 self.chat("Reply with OK.", "Reply.", SPEAK, max_tokens=5, timeout=20.0, reply=roots)
             self.seconds = time.monotonic() - started
