@@ -259,6 +259,11 @@ def owner(key: str):
     return None
 
 
+def pasted_key(text: str | None) -> str | None:
+    k = (text or "").strip()
+    return k if k.startswith("sk-") and not any(c.isspace() for c in k) else None
+
+
 def listed(data) -> tuple:
     root = parse_object(data) if isinstance(data, str) else data
     ids, hear, declared = set(), set(), False

@@ -90,6 +90,12 @@ class Rules(unittest.TestCase):
         self.assertEqual(("zenmux", True), aicheck.owner("sk-mgmt-abc"))
         self.assertIsNone(aicheck.owner("sk-abc"))
 
+    def test_the_paste_button_takes_a_key_with_no_space_inside(self):
+        p = aicheck.pasted_key
+        self.assertEqual("sk-abc123", p(" sk-abc123\n"))
+        for text in ("sk-abc\n123", "sk-abc 123", "sk-abc\t123", "sk-abc\u3000123", "hello", "", None):
+            self.assertIsNone(p(text), repr(text))
+
     def test_balance_is_the_smaller(self):
         b = aicheck.balance
         self.assertEqual(1.5, b({"data": {"limit_remaining": 1.5}}, {"data": {"total_credits": 10, "total_usage": 2}}))

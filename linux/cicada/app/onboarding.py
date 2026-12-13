@@ -8,6 +8,7 @@ from collections import deque
 
 from gi.repository import Gdk, GLib, Gtk, Pango
 
+from ..core import aicheck
 from ..core import ling as lingmod
 from ..core.audio import Wav, sink_description
 from ..core.strings import L, LF
@@ -332,8 +333,8 @@ class Onboarding(Gtk.Window):
             self._key_problem(L("复制 sk- 开头的 key，回来粘贴"))
 
     def _paste(self) -> None:
-        text = (Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text() or "").strip()
-        if not text.startswith("sk-"):
+        text = aicheck.pasted_key(Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text())
+        if text is None:
             name = self.app.ling.provider.name
             self._key_problem(L("剪贴板里没有 sk- 开头的 key，先在 Ling 开放平台复制。") if name == "Ling"
                               else LF("剪贴板里没有 sk- 开头的 key，请先去 %@ 复制。", name))
