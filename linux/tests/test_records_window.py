@@ -118,5 +118,21 @@ class Sharing(Base):
         self.assertEqual("h1-1", w._editing)
 
 
+@unittest.skipIf(records_window is None, "no GTK")
+class Playing(Base):
+    def test_marks_the_line_playing_when_a_later_room_line_was_saved_before_it(self):
+        store = SessionStore()
+        s = store.begin(datetime(2026, 12, 13, 9, tzinfo=timezone.utc))
+        for i, (t, via) in enumerate([(50, None), (62, "room"), (58, None), (70, None)]):
+            store.append(s.id, TranscriptLine(id="h1-%d" % i, t=t, src="line %d" % i, srcLang="en", dstLang="zh-CN", via=via))
+        store.end(s.id)
+        w = window(store, "_highlight")
+        w._player_sid, w._hl_row, w._loader = s.id, None, None
+        w._rows = [(None, mock.MagicMock()) for _ in s.lines]
+        w._highlight(58, True, True)
+        self.assertEqual("h1-2", w._hl_line.id)
+        self.assertIs(w._rows[2][1], w._hl_row)
+
+
 if __name__ == "__main__":
     unittest.main()

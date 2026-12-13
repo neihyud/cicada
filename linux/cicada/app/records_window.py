@@ -1009,8 +1009,6 @@ class RecordsWindow(Gtk.Window):
         for i, l in enumerate(s.lines):
             if l.t <= now + 0.2:
                 idx = i
-            else:
-                break
         if idx >= len(self._rows) and getattr(self, "_loader", None) is not None:
             self._more_rows_until(idx + 1)
         row = self._rows[idx][1] if 0 <= idx < len(self._rows) else None
