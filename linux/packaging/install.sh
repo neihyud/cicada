@@ -21,12 +21,17 @@ python3 -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository impo
 python3 -c 'import ctypes.util, sys; sys.exit(0 if ctypes.util.find_library("pulse-simple") else 1)' || missing="$missing libpulse0"
 if [ -n "$missing" ]; then echo "Cicada needs:$missing  (sudo apt install$missing)"; exit 1; fi
 [ "$1" = "--check" ] && exit 0
-rm -rf "$lib" && mkdir -p "$lib" "$bin" "$share/applications" "$share/icons/hicolor/scalable/apps"
-cp -R "$src/cicada" "$src/lproj" "$src/bin" "$lib/"
-[ -f "$src/sample.wav" ] && cp "$src/sample.wav" "$lib/"
-for d in models lib; do [ -d "$src/$d" ] && cp -R "$src/$d" "$lib/"; done
-cp "$src/cicada.svg" "$lib/"
-cp "$src/VERSION" "$lib/"
+new="$lib.new"; old="$lib.old"
+trap 'rm -rf "$new"' EXIT
+rm -rf "$new" "$old" && mkdir -p "$new" "$bin" "$share/applications" "$share/icons/hicolor/scalable/apps"
+cp -R "$src/cicada" "$src/lproj" "$src/bin" "$new/"
+[ -f "$src/sample.wav" ] && cp "$src/sample.wav" "$new/"
+for d in models lib; do [ -d "$src/$d" ] && cp -R "$src/$d" "$new/"; done
+cp "$src/cicada.svg" "$new/"
+cp "$src/VERSION" "$new/"
+if [ -e "$lib" ]; then mv "$lib" "$old"; fi
+mv "$new" "$lib" || { mv "$old" "$lib"; exit 1; }
+rm -rf "$old"
 ln -sf "$lib/bin/cicada" "$bin/cicada"
 sed "s|@BIN@|$lib/bin/cicada|" "$src/com.wquguru.cicada.desktop" > "$share/applications/com.wquguru.cicada.desktop"
 cp "$src/cicada.svg" "$share/icons/hicolor/scalable/apps/cicada.svg"

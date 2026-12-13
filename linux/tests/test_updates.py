@@ -5,6 +5,7 @@ import http.server
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -200,6 +201,59 @@ class Install(unittest.TestCase):
         with open(os.path.join(data, "update-result")) as f:
             self.assertEqual("ok 9.0.0", f.read().strip())
         self.assertTrue(os.path.exists(os.path.join(home, "installed")))
+
+
+class InstallScript(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.home = os.path.join(self.dir, "home")
+        self.lib = os.path.join(self.home, ".local", "lib", "cicada")
+        stubs = os.path.join(self.dir, "stubs")
+        os.makedirs(stubs)
+        with open(os.path.join(stubs, "python3"), "w") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(os.path.join(stubs, "python3"), 0o755)
+        self.env = dict(os.environ, HOME=self.home, PATH=stubs + os.pathsep + os.environ.get("PATH", ""))
+
+    def tree(self, version: str) -> str:
+        src = os.path.join(self.dir, "cicada-linux-" + version)
+        for path, text in {"VERSION": version + "\n", "bin/cicada": "#!/bin/sh\n", "cicada/__init__.py": "",
+                           "lproj/en.lproj/Localizable.strings": "", "models/voiceprint.bin": version,
+                           "cicada.svg": "<svg/>", "com.wquguru.cicada.desktop": "Exec=@BIN@\n"}.items():
+            os.makedirs(os.path.dirname(os.path.join(src, path)), exist_ok=True)
+            with open(os.path.join(src, path), "w") as f:
+                f.write(text)
+        shutil.copy(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "packaging", "install.sh"), src)
+        return src
+
+    def install(self, src: str) -> int:
+        return subprocess.run(["sh", os.path.join(src, "install.sh")], env=self.env, capture_output=True).returncode
+
+    def installed(self) -> str | None:
+        try:
+            with open(os.path.join(self.lib, "VERSION")) as f:
+                return f.read().strip()
+        except OSError:
+            return None
+
+    def test_a_new_version_replaces_the_installed_one(self):
+        self.assertEqual(0, self.install(self.tree("1.0.0")))
+        self.assertEqual(0, self.install(self.tree("1.1.0")))
+        self.assertEqual("1.1.0", self.installed())
+        with open(os.path.join(self.lib, "models", "voiceprint.bin")) as f:
+            self.assertEqual("1.1.0", f.read())
+        self.assertEqual(["cicada"], os.listdir(os.path.dirname(self.lib)))
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads anything")
+    def test_a_copy_that_fails_partway_keeps_the_installed_version(self):
+        self.assertEqual(0, self.install(self.tree("1.0.0")))
+        src = self.tree("1.1.0")
+        os.chmod(os.path.join(src, "models", "voiceprint.bin"), 0)
+        self.assertNotEqual(0, self.install(src))
+        self.assertEqual("1.0.0", self.installed())
+        self.assertTrue(os.access(os.path.join(self.lib, "bin", "cicada"), os.R_OK))
+        self.assertEqual(["cicada"], os.listdir(os.path.dirname(self.lib)))
 
 
 class Notify(unittest.TestCase):
