@@ -89,13 +89,13 @@ class Updates:
         self._run_check(manual=True)
 
     def _run_check(self, manual: bool) -> None:
+        if manual:
+            self.check = "checking"
+            self.app.changed()
         if self._inflight:
             return
         self._inflight = True
         self._last_try = time.time()
-        if manual:
-            self.check = "checking"
-            self.app.changed()
 
         def run():
             ok, u = updates.check(VERSION)
@@ -107,12 +107,19 @@ class Updates:
                         self.failure = None
                     self.update = u
                     self.notify_if_due()
-                if manual:
+                if self.check == "checking":
                     self.check = ("upToDate" if u is None else "idle") if ok else "failed"
+                    GLib.timeout_add_seconds(4, self._settle)
                 self.app.changed()
                 return False
             GLib.idle_add(done)
         threading.Thread(target=run, name="Updates", daemon=True).start()
+
+    def _settle(self) -> bool:
+        if self.check != "checking":
+            self.check = "idle"
+            self.app.changed()
+        return False
 
     def install(self) -> None:
         u = self.update

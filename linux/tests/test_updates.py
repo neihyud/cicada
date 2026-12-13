@@ -14,12 +14,18 @@ import threading
 import time
 import unittest
 import urllib.error
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from cicada.core import updates  # noqa: E402
-from cicada.core.strings import LF  # noqa: E402
+from cicada.core.strings import L, LF  # noqa: E402
 from cicada.core.support import Paths  # noqa: E402
+
+try:
+    from gi.repository import GLib
+except ImportError:
+    GLib = None
 
 NOW = 1_000_000.0
 
@@ -276,6 +282,66 @@ class Notify(unittest.TestCase):
         updates._remember(NOW + 1)
         self.assertEqual(updates.notified(), "1.1.0")
         self.assertEqual(updates.last_checked(), NOW + 1)
+
+
+@unittest.skipIf(GLib is None, "needs PyGObject")
+class Checking(unittest.TestCase):
+    def setUp(self):
+        from cicada.app import updater
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        Paths.home_override = os.path.join(self.dir, "home")
+        self.addCleanup(setattr, Paths, "home_override", None)
+        self.answers, self.gate, self.timers = [], threading.Event(), []
+        self.gate.set()
+
+        def check(_current):
+            self.gate.wait(5)
+            ok, u = self.answers.pop(0)
+            if ok:
+                updates._remember(time.time())
+            return ok, u
+        self.addCleanup(setattr, updates, "check", updates.check)
+        updates.check = check
+        self.addCleanup(setattr, GLib, "timeout_add_seconds", GLib.timeout_add_seconds)
+        GLib.timeout_add_seconds = lambda seconds, fn: self.timers.append(fn)
+        nothing = lambda *_: None  # noqa: E731
+        self.u = updater.Updates(SimpleNamespace(
+            changed=nothing, listen=SimpleNamespace(listening=False), speak=SimpleNamespace(active=False),
+            application=SimpleNamespace(withdraw_notification=nothing, send_notification=nothing)))
+        self.addCleanup(self.settle)
+        self.addCleanup(self.gate.set)
+
+    def settle(self):
+        deadline = time.time() + 5
+        while self.u._inflight and time.time() < deadline:
+            GLib.MainContext.default().iteration(False)
+            time.sleep(0.005)
+        while GLib.MainContext.default().iteration(False):
+            pass
+
+    def test_a_failed_click_goes_back_to_the_last_check_time(self):
+        self.answers = [(False, None), (True, None)]
+        self.u.check_now()
+        self.settle()
+        self.assertEqual(L("连不上 GitHub，请稍后再试"), self.u.detail())
+        self.u._run_check(manual=False)
+        self.settle()
+        for fn in self.timers:
+            fn()
+        when = time.strftime("%H:%M", time.localtime(updates.last_checked()))
+        self.assertEqual(LF("上次检查 %@", when), self.u.detail())
+
+    def test_a_click_while_an_automatic_check_runs_gets_its_answer(self):
+        self.gate.clear()
+        self.answers = [(True, None)]
+        self.u.started = True
+        self.u.menu_opened()
+        self.u.check_now()
+        self.assertEqual(L("正在检查…"), self.u.detail())
+        self.gate.set()
+        self.settle()
+        self.assertEqual(L("已是最新版本"), self.u.detail())
 
 
 class _Flaky(http.server.BaseHTTPRequestHandler):
