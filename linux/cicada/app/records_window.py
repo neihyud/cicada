@@ -1829,7 +1829,7 @@ class RecordsWindow(Gtk.Window):
     def delete(self, s) -> None:
         if s.id == self.app.store.live:
             return
-        self.commit_delete()
+        self.toasts.dismiss()
         self.pending_delete = s.id
         self.selected = None
         self.fill()
