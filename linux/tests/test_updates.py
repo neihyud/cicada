@@ -5,6 +5,7 @@ import http.server
 import io
 import json
 import os
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -172,6 +173,33 @@ class Install(unittest.TestCase):
 
     def test_only_an_installed_copy_updates_in_place(self):
         self.assertIsNone(updates.install_root(), "a checkout is not ~/.local/lib/cicada")
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root writes anywhere")
+    def test_a_log_another_account_left_in_the_temp_folder_doesnt_stop_the_install(self):
+        home, tmp, data = (os.path.join(self.dir, n) for n in ("user", "tmp", "data"))
+        os.makedirs(tmp)
+        theirs = os.path.join(tmp, "cicada-update.log")
+        open(theirs, "w").close()
+        os.chmod(theirs, 0o444)
+        tree = os.path.join(self.dir, "work", "cicada-linux")
+        os.makedirs(tree)
+        with open(os.path.join(tree, "install.sh"), "w") as f:
+            f.write('touch "$HOME/installed"\n')
+        launcher = os.path.join(home, ".local", "lib", "cicada", "bin", "cicada")
+        os.makedirs(os.path.dirname(launcher))
+        with open(launcher, "w") as f:
+            f.write('#!/bin/sh\ntouch "$HOME/reopened"\n')
+        os.chmod(launcher, 0o755)
+        code = "import sys; sys.path.insert(0, %r); from cicada.core import updates; updates.hand_over(%r, '9.0.0', [])" % (
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), tree)
+        subprocess.run([sys.executable, "-c", code], check=True,
+                       env=dict(os.environ, HOME=home, TMPDIR=tmp, CICADA_HOME=data))
+        deadline = time.time() + 10
+        while not os.path.exists(os.path.join(home, "reopened")) and time.time() < deadline:
+            time.sleep(0.05)
+        with open(os.path.join(data, "update-result")) as f:
+            self.assertEqual("ok 9.0.0", f.read().strip())
+        self.assertTrue(os.path.exists(os.path.join(home, "installed")))
 
 
 class Notify(unittest.TestCase):

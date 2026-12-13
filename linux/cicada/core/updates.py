@@ -296,7 +296,7 @@ def hand_over(tree: str, version: str, argv: list) -> None:
     os.makedirs(Paths.data(), exist_ok=True)
     marker = marker_file()
     launcher = os.path.expanduser("~/.local/lib/cicada/bin/cicada")
-    log = os.path.join(tempfile.gettempdir(), "cicada-update.log")
+    log = os.path.join(Paths.data(), "update.log")
     script = (
         "while kill -0 %d 2>/dev/null; do sleep 0.2; done\n"
         "if sh %s >%s 2>&1; then echo 'ok %s' > %s; else echo 'failed %s' > %s; fi\n"
