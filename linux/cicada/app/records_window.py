@@ -736,6 +736,7 @@ class RecordsWindow(Gtk.Window):
         ui.clear(d)
         self._built_key = key
         self._hl_row = None
+        self.share_buttons = []
         if audio != "ready" or self._player_sid != s.id:
             self._unload_player()
         if audio == "ready" and self.player is None:
@@ -833,6 +834,8 @@ class RecordsWindow(Gtk.Window):
         ui.retext(self.title_label, session_store.display_title(s))
         ui.retext(self.pinned_title, session_store.display_title(s))
         ui.retext(self.meta_label, self._meta(s, live))
+        for b in self.share_buttons:
+            b.set_sensitive(share_dialog.can_share(self.app, s))
         self._fill_export_line(s, live)
         self._search_state(s)
         state = self._notes_state(s, live)
@@ -1784,6 +1787,7 @@ class RecordsWindow(Gtk.Window):
         sid = s.id
         b = ui.button(L("分享…"), lambda: self.share(sid), "outline", "emblem-shared-symbolic")
         b.set_sensitive(share_dialog.can_share(self.app, s))
+        self.share_buttons.append(b)
         return b
 
     def share(self, sid: str) -> None:

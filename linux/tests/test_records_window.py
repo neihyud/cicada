@@ -92,5 +92,31 @@ class Recording(Base):
             self.assertEqual("ready", w._audio_state(s, False))
 
 
+@unittest.skipIf(records_window is None, "no GTK")
+class Sharing(Base):
+    def test_share_turns_on_once_a_stopping_meeting_has_ended(self):
+        for name in ("ui", "Gtk", "GLib"):
+            p = mock.patch.object(records_window, name)
+            p.start()
+            self.addCleanup(p.stop)
+        store = SessionStore()
+        s = store.begin(datetime(2026, 12, 13, 9, tzinfo=timezone.utc))
+        store.append(s.id, TranscriptLine(id="h1-1", src="hi", srcLang="en", dstLang="zh-CN"))
+        w = window(store, "show_detail", "_show_detail", "_update_detail", "_transcript_column", "_share_button", "_audio_state")
+        w.app.listen.listening, w.app.listen.session_id, w.app.listen.recording = True, s.id, None
+        w.selected, w._built_key, w.columns, w.mode, w.player, w._player_sid = s.id, None, None, "both", None, None
+        w._speakers.return_value = ({}, {}, {})
+        shown = records_window.ui.button.return_value.set_sensitive
+        w.show_detail()
+        w.app.listen.listening = False
+        w.show_detail()
+        self.assertEqual(mock.call(False), shown.call_args)
+        w._editing = "h1-1"
+        store.end(s.id)
+        w.show_detail()
+        self.assertEqual(mock.call(True), shown.call_args)
+        self.assertEqual("h1-1", w._editing)
+
+
 if __name__ == "__main__":
     unittest.main()
