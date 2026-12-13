@@ -388,16 +388,16 @@ class LingClient:
             r.fail("key", aicheck.MGMT_KEY, reached=False)
             return r
         started = time.monotonic()
+        roots: list = []
         try:
             if c.is_ling:
-                self.chat("Reply with OK.", "Reply.", SPEAK, max_tokens=5, timeout=10.0, model="Ling-3.0-tiny")
+                self.chat("Reply with OK.", "Reply.", SPEAK, max_tokens=5, timeout=10.0, model="Ling-3.0-tiny", reply=roots)
             elif c.provider.id == "custom":
-                roots: list = []
                 asked = time.monotonic()
                 self.chat(CHECK_SENTENCE, "Translate.", SPEAK, max_tokens=120, timeout=30.0, reply=roots)
                 r.translate = aicheck.Speed(time.monotonic() - asked, bool(roots) and thought(roots[-1]))
             else:
-                self.chat("Reply with OK.", "Reply.", SPEAK, max_tokens=5, timeout=20.0)
+                self.chat("Reply with OK.", "Reply.", SPEAK, max_tokens=5, timeout=20.0, reply=roots)
             self.seconds = time.monotonic() - started
             r.pass_up_to("text", self.seconds)
             if c.notes_apart:
@@ -421,7 +421,10 @@ class LingClient:
                     if not answers_json(said):
                         r.fail("text", aicheck.NO_JSON, e.status)
         except LingError as e:
-            self._failed(r, aicheck.classify(e, "text"), "text")
+            if e.kind == LingError.PARSE and not roots:
+                r.fail("reach", aicheck.UNREACHABLE)
+            else:
+                self._failed(r, aicheck.classify(e, "text"), "text")
         except Exception:  # noqa: BLE001
             r.fail("reach", aicheck.UNREACHABLE)
         if r.failure is not None or c.is_ling:
@@ -432,13 +435,16 @@ class LingClient:
             r.fail("hear", aicheck.BAD_ADDRESS)
         else:
             started = time.monotonic()
+            heard: list = []
             try:
                 self.chat("Transcribe the audio.", "Reply with what is said, or NONE.", SPEAK, max_tokens=10, timeout=20.0,
-                          model=c.hear_model, audio=silence_wav())
+                          model=c.hear_model, audio=silence_wav(), reply=heard)
                 r["hear"] = aicheck.State(aicheck.OK, time.monotonic() - started)
             except LingError as e:
                 if e.kind == LingError.HIJACKED:
                     r["hear"] = aicheck.State(aicheck.OK, time.monotonic() - started)
+                elif e.kind == LingError.PARSE and not heard:
+                    r.fail("hear", aicheck.DEAF)
                 else:
                     self._failed(r, self._classify(e, "hear", audio=True), "hear")
             except Exception:  # noqa: BLE001
@@ -701,6 +707,8 @@ class LingClient:
                     Log.d("ling: %s JSON mode refused (400), asking again without it" % name)
                     del body["response_format"]
                     root = self._post_chat(base, body, k, timeout, notes=notes_side)
+                if reply is not None:
+                    reply.append(root)
                 choices = arr(root.get("choices"))
                 choice = obj(choices[0]) if choices else None
                 text = string((obj(choice.get("message")) or {}).get("content")) if choice else None
@@ -718,8 +726,6 @@ class LingClient:
                     self.rate_limited_at = None
                     self._changed()
                 self.observe(None, time.monotonic() - started, audio is not None, notes=notes_side)
-                if reply is not None:
-                    reply.append(root)
                 return trimmed
             except LingError as e:
                 self.observe(e, audio=audio is not None, notes=notes_side)

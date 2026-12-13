@@ -289,6 +289,17 @@ class Checks(Base):
         self.assertEqual(("none",), r.proxy)
         self.assertEqual("这台电脑访问不到 zenmux.ai。", ling.message())
 
+    def test_a_web_page_instead_of_json_is_unreachable(self):
+        page = Fake(lambda u, b: Response(200, "<!doctype html><title>app</title>"))
+        ling, _ = self.client(page)
+        self.assertEqual(UNREACHABLE, ling.check())
+        self.assertEqual(["fail", "skipped", "skipped", "skipped"], kinds(ling.check_result))
+        self.assertEqual("这台电脑访问不到 zenmux.ai。", ling.message())
+        ling, _ = self.client(page, "custom", key=None, aiCustomBase="http://192.168.1.20:3000",
+                              aiModels={"custom": "m"}, aiHearModels={"custom": "h"})
+        self.assertEqual(UNREACHABLE, ling.check())
+        self.assertEqual(("reach", "unreachable", None), ling.check_result.failure)
+
     def test_custom_without_json(self):
         ling, _ = self.client(service(json_ok=False, models=None), "custom", key="sk-x",
                               aiCustomBase="https://x.example/v1", aiModels={"custom": "m"}, aiHearModels={"custom": "h"})

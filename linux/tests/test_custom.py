@@ -273,6 +273,17 @@ class HearAddress(Base):
         self.assertIn("192.168.1.30", ling.message())
         self.assertEqual("192.168.1.30", ling.hear_host)
 
+    def test_a_web_page_at_the_hear_address_fails_the_hear_step(self):
+        def respond(url, body):
+            if url.endswith("/models"):
+                return Response(404, "")
+            return Response(200, "<!doctype html><title>app</title>") if "input_audio" in body else answer()
+        for hear_base in ("http://192.168.1.30:8001/v1", ""):
+            ling, _ = self.client(Fake(respond), "custom", key=None, **custom(aiCustomHearBase=hear_base))
+            self.assertEqual(OK, ling.check(), hear_base)
+            self.assertEqual(("hear", aicheck.DEAF, None), ling.check_result.failure, hear_base)
+            self.assertEqual("qwen3-omni 听不了声音。", ling.message())
+
     def test_an_invalid_hear_address_fails_the_hear_step(self):
         fake = Fake(lambda u, b: Response(404, "") if u.endswith("/models") else answer())
         ling, _ = self.client(fake, "custom", key=None, **custom(aiCustomHearBase="http://gpu.example.com/v1"))
