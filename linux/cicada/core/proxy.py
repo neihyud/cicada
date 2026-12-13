@@ -148,13 +148,14 @@ def route(url: str, env=None, settings=None) -> Route:
     if u.scheme not in ("http", "https") or not u.hostname:
         return Route("direct")
     port = u.port or (443 if u.scheme == "https" else 80)
-    if _env(env, u.scheme + "_proxy"):
+    own = _env(env, u.scheme + "_proxy")
+    if own and (_proxy_url(own) or ("",))[0] != "socks":
         return Route("env", origin="env")
-    every = _env(env, "all_proxy")
+    every = own or _env(env, "all_proxy")
     if every:
         p = _proxy_url(every)
         no = _env(env, "no_proxy")
-        if p and not (no and urllib.request.proxy_bypass_environment(u.hostname, {"no": no})):
+        if p and not (no and urllib.request.proxy_bypass_environment("%s:%d" % (u.hostname, port), {"no": no})):
             return Route(p[0], p[1], p[2], "env", p[3])
         if p:
             return Route("direct")

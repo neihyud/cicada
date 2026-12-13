@@ -90,6 +90,18 @@ class Routes(unittest.TestCase):
         self.assertEqual(("http", "127.0.0.1:7890"), (r.kind, r.where))
         self.assertEqual("direct", proxy.route("https://zenmux.ai/", {"all_proxy": "socks5://h:1", "no_proxy": "zenmux.ai"}, gnome()).kind)
 
+    def test_socks_in_scheme_variable(self):
+        r = proxy.route("https://zenmux.ai/", {"https_proxy": "socks5://127.0.0.1:1080"}, gnome())
+        self.assertEqual(("socks", "127.0.0.1", 1080, "env"), r.key()[:4])
+        r = proxy.route("http://192.168.1.20:3000/v1", {"HTTP_PROXY": "socks5h://h:7891", "all_proxy": "http://x:1"}, {})
+        self.assertEqual(("socks", "h:7891"), (r.kind, r.where))
+        self.assertEqual("direct", proxy.route("https://zenmux.ai/", {"https_proxy": "socks5://h:1", "no_proxy": "zenmux.ai"}, gnome()).kind)
+        env = {"http_proxy": "socks5://h:1", "no_proxy": "192.168.1.20:3000"}
+        self.assertEqual("direct", proxy.route("http://192.168.1.20:3000/v1", env, {}).kind)
+        self.assertEqual("socks", proxy.route("http://192.168.1.20:3001/v1", env, {}).kind)
+        env = {"all_proxy": "socks5://h:1", "no_proxy": "localhost:11434"}
+        self.assertEqual("direct", proxy.route("http://localhost:11434/v1", env, {}).kind)
+
 
 class Hint(unittest.TestCase):
     def hint(self, env, text, probe=lambda p: False, reach=lambda h, p: True):
