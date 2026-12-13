@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 from test_core import Base  # noqa: E402
+from cicada.core import aac  # noqa: E402
 from cicada.core.models import TranscriptLine  # noqa: E402
 from cicada.core.session_store import SessionStore  # noqa: E402
 from cicada.core.support import Paths  # noqa: E402
@@ -73,6 +74,22 @@ class Deleting(Base):
         self.assertFalse(self.kept(self.a))
         self.assertFalse(self.kept(self.b))
         self.assertIsNone(self.w.pending_delete)
+
+
+@unittest.skipIf(records_window is None, "no GTK")
+class Recording(Base):
+    def test_a_recording_still_being_rewrapped_is_not_ready_to_play(self):
+        store = SessionStore()
+        s = store.get(meeting(store, 1))
+        path = store.audio_path(s.id)
+        for p in (aac.partial(path), path):
+            with open(p, "wb") as f:
+                f.write(b"\0" * 64)
+        w = window(store, "_audio_state")
+        with mock.patch("cicada.app.media.can_play", return_value=True):
+            self.assertIsNone(w._audio_state(s, False))
+            os.remove(aac.partial(path))
+            self.assertEqual("ready", w._audio_state(s, False))
 
 
 if __name__ == "__main__":

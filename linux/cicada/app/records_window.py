@@ -868,10 +868,10 @@ class RecordsWindow(Gtk.Window):
         if live:
             return "live" if self.app.listen.recording else None
         path = self.app.store.audio_path(s.id)
-        if os.path.isfile(path):
-            return "ready" if media.can_play() else None
         if os.path.isfile(aac.partial(path)):
             return None
+        if os.path.isfile(path):
+            return "ready" if media.can_play() else None
         if s.hasAudio:
             return "missing"
         return "none" if s.lines else None
