@@ -18,7 +18,10 @@ class WordList:
         self.conflict = None
         self.typing = {}
         self._key = None
-        self.box = ui.vbox(14)
+        self.count = ui.text("", 12, "tertiary", wrap=False, ellipsize=False)
+        self.search = Gtk.SearchEntry()
+        self.top, self.rest = ui.vbox(14), ui.vbox(14)
+        self.box = ui.vbox(14, self.top, self._head(), self.rest)
         self.refresh()
 
     @property
@@ -35,12 +38,15 @@ class WordList:
         if key == self._key:
             return
         self._key = key
-        ui.clear(self.box)
-        self.box.pack_start(self._switches(), False, False, 0)
-        self.box.pack_start(self._head(terms), False, False, 0)
+        ui.clear(self.top)
+        ui.clear(self.rest)
+        self.top.pack_start(self._switches(), False, False, 0)
+        ui.retext(self.count, str(len(terms)))
+        self.count.set_visible(bool(terms))
+        self.search.set_visible(len(terms) > 12)
         if not terms and self.deleted is None:
-            self.box.pack_start(ui.text(L("还没有词。把常用的人名、产品名贴进来，会中就照这些写法改"), 12, "tertiary", width_chars=60),
-                                False, False, 0)
+            self.rest.pack_start(ui.text(L("还没有词。把常用的人名、产品名贴进来，会中就照这些写法改"), 12, "tertiary", width_chars=60),
+                                 False, False, 0)
         else:
             rows = []
             if self.deleted is not None:
@@ -53,9 +59,9 @@ class WordList:
                 row.pack_end(ui.classes(ui.link(L("撤销"), self._undo_delete), "fixlink"), False, False, 0)
                 rows.append(ui.panel(ui.pad(row, 6, 14), "prow"))
             rows += [self._row(t) for t in self._shown(terms)]
-            self.box.pack_start(ui.boxed(rows), False, False, 0)
-        self.box.pack_start(ui.text(LF("最多 %lld 个，满了优先用最近的。只存在这台电脑上", vocab.LIMIT), 11, "tertiary", width_chars=60),
-                            False, False, 0)
+            self.rest.pack_start(ui.boxed(rows), False, False, 0)
+        self.rest.pack_start(ui.text(LF("最多 %lld 个，满了优先用最近的。只存在这台电脑上", vocab.LIMIT), 11, "tertiary", width_chars=60),
+                             False, False, 0)
         self.box.show_all()
 
     def _switches(self) -> Gtk.Widget:
@@ -81,23 +87,21 @@ class WordList:
         self.app.settings.save()
         GLib.idle_add(lambda: self.refresh() and False)
 
-    def _head(self, terms) -> Gtk.Widget:
+    def _head(self) -> Gtk.Widget:
         head = ui.hbox(10)
         head.pack_start(ui.text(L("词"), 13, "secondary", bold=True, wrap=False, ellipsize=False), False, False, 0)
-        if terms:
-            head.pack_start(ui.text(str(len(terms)), 12, "tertiary", wrap=False, ellipsize=False), False, False, 0)
+        self.count.set_no_show_all(True)
+        head.pack_start(self.count, False, False, 0)
         head.pack_end(ui.soft_button(L("粘贴导入…"), self._import, dark=True), False, False, 0)
-        if len(terms) > 12:
-            search = Gtk.SearchEntry()
-            search.set_placeholder_text(L("搜索词表"))
-            search.set_text(self.query)
-            search.set_size_request(160, -1)
+        self.search.set_placeholder_text(L("搜索词表"))
+        self.search.set_size_request(160, -1)
+        self.search.set_no_show_all(True)
 
-            def typed(e):
-                self.query = e.get_text()
-                GLib.idle_add(lambda: self.refresh() and False)
-            search.connect("search-changed", typed)
-            head.pack_end(search, False, False, 0)
+        def typed(e):
+            self.query = e.get_text()
+            GLib.idle_add(lambda: self.refresh() and False)
+        self.search.connect("search-changed", typed)
+        head.pack_end(self.search, False, False, 0)
         return ui.gap(head, 4)
 
     def _shown(self, terms) -> list:
