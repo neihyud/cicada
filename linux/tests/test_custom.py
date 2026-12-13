@@ -292,6 +292,30 @@ class HearAddress(Base):
             self.assertEqual(("hear", aicheck.DEAF, None), ling.check_result.failure, hear_base)
             self.assertEqual("qwen3-omni 听不了声音。", ling.message())
 
+    def test_a_json_error_at_the_hear_address_fails_the_hear_step(self):
+        def respond(url, body):
+            if url.endswith("/models"):
+                return Response(404, "")
+            if "input_audio" in body:
+                return Response(200, '{"error": "Unexpected endpoint or method. (POST /chat/completions)"}')
+            return answer()
+        for hear_base in ("http://192.168.1.30:8001/v1", ""):
+            ling, _ = self.client(Fake(respond), "custom", key=None, **custom(aiCustomHearBase=hear_base))
+            self.assertEqual(OK, ling.check(), hear_base)
+            self.assertEqual(("hear", aicheck.DEAF, None), ling.check_result.failure, hear_base)
+            self.assertEqual("qwen3-omni 听不了声音。", ling.message())
+
+    def test_a_hear_reply_with_no_text_passes(self):
+        for content in (None, ""):
+            def respond(url, body, content=content):
+                if url.endswith("/models"):
+                    return Response(404, "")
+                return answer(content) if "input_audio" in body else answer()
+            ling, _ = self.client(Fake(respond), "custom", key=None, **custom(aiCustomHearBase="http://192.168.1.30:8001/v1"))
+            self.assertEqual(OK, ling.check())
+            self.assertIsNone(ling.check_result.failure, repr(content))
+            self.assertEqual("ok", ling.check_result["hear"].kind, repr(content))
+
     def test_an_invalid_hear_address_fails_the_hear_step(self):
         fake = Fake(lambda u, b: Response(404, "") if u.endswith("/models") else answer())
         ling, _ = self.client(fake, "custom", key=None, **custom(aiCustomHearBase="http://gpu.example.com/v1"))

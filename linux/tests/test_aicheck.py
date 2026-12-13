@@ -245,6 +245,15 @@ class Checks(Base):
         ling.check()
         self.assertIsNone(ling.check_result.failure)
 
+    def test_a_hear_reply_without_a_message_is_deaf(self):
+        ok = service()
+        for said in ('{"choices": []}', '{"error": "Unexpected endpoint or method. (POST /chat/completions)"}'):
+            fake = Fake(lambda u, b, said=said: Response(200, said) if "input_audio" in b else ok.respond(u, b))
+            ling, _ = self.client(fake)
+            self.assertEqual(OK, ling.check(), said)
+            self.assertEqual(("hear", "deaf", None), ling.check_result.failure, said)
+            self.assertEqual("qwen/qwen3.8-omni-flash 听不了声音。", ling.message())
+
     def test_an_invalid_key_stops_there(self):
         ling, _ = self.client(service(text=401))
         self.assertEqual(INVALID, ling.check())

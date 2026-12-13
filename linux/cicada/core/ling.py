@@ -126,6 +126,11 @@ def error_status(root: dict) -> int | None:
     return status if status in (402, 429) or 500 <= status <= 599 else None
 
 
+def has_message(root: dict) -> bool:
+    choices = arr(root.get("choices"))
+    return bool(choices) and obj((obj(choices[0]) or {}).get("message")) is not None
+
+
 class Clock:
     @staticmethod
     def now() -> float:
@@ -447,7 +452,7 @@ class LingClient:
             except LingError as e:
                 if e.kind == LingError.HIJACKED:
                     r["hear"] = aicheck.State(aicheck.OK, time.monotonic() - started)
-                elif e.kind == LingError.PARSE and not heard:
+                elif e.kind == LingError.PARSE and not (heard and has_message(heard[-1])):
                     r.fail("hear", aicheck.DEAF)
                 else:
                     self._failed(r, self._classify(e, "hear", audio=True), "hear")
