@@ -3,11 +3,12 @@ from __future__ import annotations
 import time
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 
 from test_core import Base
 
 from cicada.core import vocabulary as vocab
-from cicada.core.strings import L
+from cicada.core.strings import L, LF
 
 try:
     import gi
@@ -81,6 +82,74 @@ class WordListTests(Base):
             self.pump()
             self.assertIs(search, self.win.get_focus())
             self.assertEqual(shown, len(self.rows()))
+
+    def renaming(self, wl, word):
+        wl._edit(word)
+        self.pump()
+        entry = self.win.get_focus()
+        self.assertEqual(word, entry.get_text())
+        entry.set_text("NewNa")
+        return entry
+
+    def words(self, voc):
+        return [t.word for t in voc.snapshot()]
+
+    def test_a_live_fix_while_renaming_keeps_the_half_typed_name_unsaved(self):
+        voc, wl = self.make(["OldName", "Morpho"])
+        entry = self.renaming(wl, "OldName")
+        voc.used("Morpho")
+        self.pump()
+        self.assertEqual(["OldName", "Morpho"], self.words(voc))
+        self.assertIs(entry, self.win.get_focus())
+        entry.set_text("NewName")
+        entry.activate()
+        self.pump()
+        self.assertEqual(["NewName", "Morpho"], self.words(voc))
+        self.assertTrue(any(isinstance(w, Gtk.Label) and w.get_text() == LF("改过 %lld 次", 1) for w in walk(self.win)))
+
+    def test_renaming_a_word_that_is_not_listed_keeps_the_list_updating(self):
+        voc, wl = self.make(["OldName", "Morpho"])
+        wl._edit("Nope")
+        voc.import_text("Added")
+        self.pump()
+        self.assertEqual(3, len(self.rows()))
+
+    def undo_links(self):
+        return [w for w in walk(self.win) if isinstance(w, Gtk.Button) and w.get_label() == L("撤销") and w.is_drawable()]
+
+    def deleted_while_renaming(self):
+        voc, wl = self.make(["OldName", "Morpho", "Uniswap"])
+        expire = []
+        with mock.patch.object(GLib, "timeout_add_seconds", lambda _s, f: expire.append(f)):
+            wl._remove(voc.snapshot()[2])
+        self.pump()
+        entry = self.renaming(wl, "OldName")
+        return voc, entry, expire[0]
+
+    def test_the_undo_row_timing_out_while_renaming_keeps_the_half_typed_name_unsaved(self):
+        voc, entry, expire = self.deleted_while_renaming()
+        self.assertTrue(expire())
+        self.pump()
+        self.assertEqual(["OldName", "Morpho"], self.words(voc))
+        self.assertIs(entry, self.win.get_focus())
+        entry.activate()
+        self.pump()
+        self.assertEqual(["NewNa", "Morpho"], self.words(voc))
+        self.assertEqual(1, len(self.undo_links()))
+        self.assertFalse(expire())
+        self.pump()
+        self.assertEqual([], self.undo_links())
+
+    def test_the_undo_row_kept_by_a_rename_still_brings_the_word_back(self):
+        voc, entry, expire = self.deleted_while_renaming()
+        expire()
+        entry.activate()
+        self.pump()
+        links = self.undo_links()
+        self.assertEqual(1, len(links))
+        links[0].clicked()
+        self.pump()
+        self.assertEqual(["NewNa", "Morpho", "Uniswap"], self.words(voc))
 
 
 if __name__ == "__main__":

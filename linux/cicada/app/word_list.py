@@ -29,6 +29,10 @@ class WordList:
         return self.group(L("词表"), self.box)
 
     def refresh(self) -> None:
+        if self.editing is None:
+            self._build()
+
+    def _build(self) -> None:
         app = self.app
         terms = app.vocabulary.snapshot()
         ling = app.ling
@@ -190,8 +194,9 @@ class WordList:
         return ui.panel(ui.pad(out, 6, 14), "prow")
 
     def _edit(self, word) -> None:
-        self.editing = word
-        self.refresh()
+        if any(t.word == word for t in self._shown(self.app.vocabulary.snapshot())):
+            self.editing = word
+            self._build()
 
     def _add_heard(self, t, text: str) -> None:
         h = text.strip()
@@ -216,6 +221,8 @@ class WordList:
 
         def expire():
             if self._deleted_at == at:
+                if self.editing is not None:
+                    return True
                 self.deleted = None
                 self.refresh()
             return False
